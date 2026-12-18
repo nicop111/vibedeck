@@ -99,6 +99,7 @@
                       args: r.args,
                       prompt: r.prompt,
                       title: r.title,
+                      items: r.items,
                     })}
                 >
                   <Icon name="repeat" size={14} />Repeat

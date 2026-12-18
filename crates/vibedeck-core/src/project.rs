@@ -71,12 +71,17 @@ pub fn checks(root: &Path) -> Vec<Check> {
     let hook_dir = hooks.map(|h| root.join(h)).unwrap_or_else(|| root.join(".git/hooks"));
     let scans = std::fs::read_to_string(hook_dir.join("pre-commit"))
         .is_ok_and(|s| s.contains("gitleaks") || s.contains("secret"));
+    let agents = std::fs::read_to_string(root.join("AGENTS.md")).ok();
+    let hint = match agents {
+        None => "No shared knowledge file for agents",
+        Some(_) => "The rules for agents are out of date",
+    };
     let c = |name, ok, hint| Check { name, ok, hint };
     vec![
         c("Git repository", git::is_repo(root), "Run `git init`"),
         c("vibedeck.toml", root.join("vibedeck.toml").is_file(), "Project settings are missing"),
         c("justfile", just::file(root).is_some(), "No standard commands to build, test and clean"),
-        c("AGENTS.md", root.join("AGENTS.md").is_file(), "No shared knowledge file for agents"),
+        c("AGENTS.md", agents.is_some_and(|a| crate::roadmap::has_rule(&a)), hint),
         c("ROADMAP.md", root.join("ROADMAP.md").is_file(), "No roadmap"),
         c("Secret scan hook", scans, "Commits are not checked for secrets"),
     ]

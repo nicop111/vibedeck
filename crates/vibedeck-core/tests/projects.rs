@@ -346,6 +346,38 @@ fn agents_are_told_to_read_the_rules() {
 }
 
 #[test]
+fn old_rules_are_updated() {
+    let r = Repo::new();
+    r.write("vibedeck.toml", "name = \"a\"\n").commit("a");
+    let check = || vibedeck_core::project::checks(&r.root).into_iter().find(|c| c.name == "AGENTS.md").unwrap().ok;
+    let update = |text: &str| {
+        r.write("AGENTS.md", text);
+        let p = scaffold::plan(&r.root, None).unwrap();
+        p.proposals.into_iter().find(|p| p.path == "AGENTS.md").map(|p| p.content)
+    };
+    let head = "# A\n\n- **Roadmap:** mine\n\n## Working with vibedeck\n";
+    let own = "- **Formatting:** my style\n  more\n";
+    let tail = "- **Secrets:** y\n\nMy text.\n\n## More\n- **Roadmap:** z\n";
+    let new = update(&format!("{head}\n{own}- **Roadmap:** old\n  text.\n{tail}")).unwrap();
+    assert!(!check());
+    assert!(
+        new.starts_with(&format!("{}\nThese rules apply", head.replace("with vibedeck", "on this project")))
+            && new.ends_with(tail),
+        "{new}"
+    );
+    assert!(new.contains(&format!("by hand.\n\n{own}{}- **Link commits:**", roadmap::RULE)), "{new}");
+    assert_eq!(new.matches("- **Roadmap:**").count(), 3);
+    assert!(!new.contains("old\n"));
+    assert_eq!(update(&new), None, "nothing left to update");
+    assert!(check());
+    for text in ["## Working with vibedeck", "## Working on this project", "# A"] {
+        let new = update(text).unwrap();
+        assert!(new.contains("## Working on this project\n\nThese rules apply") && !new.contains(roadmap::OLD_HEADING));
+        assert!(new.contains("\n\nThese rules apply") && new.contains(roadmap::RULE), "{new}");
+    }
+}
+
+#[test]
 fn migration_finds_existing_plans() {
     let r = Repo::new();
     r.write("docs/ROADMAP.md", "x").write("TODO", "x").write("plan-v2.md", "x").write("CLAUDE.md", "# Brief\n");

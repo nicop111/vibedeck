@@ -17,6 +17,17 @@ use serde::{Deserialize, Serialize};
 use crate::{cmd, git};
 
 pub const FILE: &str = "ROADMAP.md";
+/// The rule in AGENTS.md that makes agents keep the roadmap current.
+pub const RULE: &str = include_str!("../../../templates/roadmap-rule.md");
+const IMPLEMENT: &str = include_str!("../../../templates/implement-prompt.md");
+
+/// What the section with vibedeck's rules in AGENTS.md was called at first.
+pub const OLD_HEADING: &str = "## Working with vibedeck";
+
+/// Whether a project's AGENTS.md already has the current rules, in whatever wording.
+pub fn has_rule(agents: &str) -> bool {
+    agents.contains("vibedeck start") && !agents.contains(OLD_HEADING)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -286,6 +297,43 @@ pub fn add_item(text: &str, milestone: usize, title: &str) -> Result<(String, St
     Ok((text, id))
 }
 
+/// Position of a milestone by its number (`M2`) or title. Without a name, the first unfinished one,
+/// or else the last.
+pub fn find_milestone(text: &str, name: Option<&str>) -> Result<usize> {
+    let all = Roadmap::parse(text).milestones;
+    let Some(name) = name else {
+        let unfinished = |m: &Milestone| m.items.is_empty() || m.items.iter().any(|i| i.state != State::Done);
+        return all.iter().position(unfinished).or(all.len().checked_sub(1)).context("the roadmap has no milestone");
+    };
+    let name = name.trim().to_lowercase();
+    let hit = |m: &Milestone| {
+        let title = m.title.to_lowercase();
+        title == name || title.split_once(':').is_some_and(|(n, rest)| n.trim() == name || rest.trim() == name)
+    };
+    all.iter().position(hit).with_context(|| {
+        let titles: Vec<_> = all.iter().map(|m| m.title.as_str()).collect();
+        format!("no milestone {name}, there are: {}", titles.join(", "))
+    })
+}
+
+/// The prompt for an agent that implements these items, in the order of the roadmap.
+pub fn implement_prompt(text: &str, ids: &[String]) -> Result<String> {
+    let map = Roadmap::parse(text);
+    if let Some(id) = ids.iter().find(|id| !map.items().any(|i| i.id.as_ref() == Some(id))) {
+        bail!("{FILE} has no item {id}");
+    }
+    let mut list = vec![];
+    for i in map.items() {
+        let Some(id) = i.id.as_ref().filter(|id| ids.contains(id)) else { continue };
+        list.push(format!("- {id}: {}", i.title));
+        list.extend(i.notes.lines().map(|l| format!("  {l}")));
+    }
+    if list.is_empty() {
+        bail!("no items are selected");
+    }
+    Ok(IMPLEMENT.trim_end().replacen("{{items}}", &list.join("\n"), 1))
+}
+
 pub fn add_milestone(text: &str, title: &str, target: Option<&str>) -> Result<String> {
     let title = one_line(title)?;
     let n = Roadmap::parse(text)
@@ -385,6 +433,24 @@ mod tests {
         assert!(link(T, "R9", "0123abc").is_err());
         assert_eq!(remap(T, &[]), T);
         assert!(assign_ids(T).contains("  - [ ] R3: plain"));
+    }
+
+    #[test]
+    fn milestones_by_name() {
+        for (name, at) in [(None, 0), (Some("M2"), 1), (Some("later"), 1), (Some("m1: first"), 0)] {
+            assert_eq!(find_milestone(T, name).unwrap(), at, "{name:?}");
+        }
+        assert!(find_milestone(T, Some("M3")).unwrap_err().to_string().contains("M2: Later"));
+        assert_eq!(find_milestone("## M1: A\n- [x] R1: a\n", None).unwrap(), 0);
+        assert!(find_milestone("", None).is_err());
+    }
+
+    #[test]
+    fn prompt_lists_the_chosen_items() {
+        let p = implement_prompt(T, &["R2".into(), "R1".into()]).unwrap();
+        assert!(p.contains("\n- R1: Import\n  a note\n- R2: Build (fast)\n") && !p.contains("{{"), "{p}");
+        assert!(implement_prompt(T, &["R9".into()]).is_err());
+        assert!(implement_prompt(T, &[]).is_err());
     }
 
     #[test]

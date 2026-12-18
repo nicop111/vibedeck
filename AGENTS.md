@@ -27,6 +27,8 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
 - Secrets never leave `secrets.rs` unmasked.
 - Edits of a user's files keep all unrelated text. Imports show a diff and write only after approval.
 - The UI has its own neutral look with a bundled font. It must not depend on a platform's style.
+- Projects stay independent of vibedeck: put knowledge and rules for agents into the repository, never only into prompts
+  or app data.
 - Text from repositories is untrusted: render it as text or through `lib/markdown.ts`.
 
 ## Decisions
@@ -38,26 +40,47 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
 - 2026-12-18: `rewrite.rs` edits git objects byte by byte instead of using `git filter-repo`, so that unaffected commits
   keep their hash and references in old versions of files are updated too. An agent decides what to replace with what
   and names values by id, so it gets masked values only.
+- 2026-12-18: A run knows the roadmap items it works on: those sent with "Implement", and those the agent names with
+  `vibedeck start`, which finds its run through `VIBEDECK_RUN`. The roadmap file only holds the state, not who works on it.
+- 2026-12-18: Projects must not depend on vibedeck. Everything an agent needs to know is in the repository, so that
+  agents started elsewhere find it too, and rules say how to follow them without the `vibedeck` command. Nothing is
+  added to prompts only. Older projects get changed rules as an update on the setup page (`update_section`),
+  which also renames the section from its old heading "Working with vibedeck".
 - 2026-12-18: Closing the app stops running agents after a warning. Sessions are saved and can be resumed.
 - 2026-12-18: Importing finds old plans by file name only (`migrate.rs`). An agent moves their content, because that
   needs judgement. It deletes old files only after the user agrees.
 - 2026-12-18: Rules per repository are the list under `## Instructions` in AGENTS.md. `instructions.rs` edits single
   list items and reads the file again each time, because agents may edit it too.
 
-## Working with vibedeck
+## Working on this project
+
+These rules apply to every agent, with or without the vibedeck app. Its `vibedeck` command is a shortcut: if it is
+not installed, do the same by hand.
 
 - **Commands:** use the recipes in the `justfile` (`just` lists them). Add new commands there.
   `just clean` must remove every build artifact and nothing else.
 - **Formatting:** rustfmt and Prettier. `just format` formats everything, and the pre-commit hook runs it.
 - **Documentation:** rustdoc (`///`, `//!`) for Rust, TSDoc (`/** … */`) for TypeScript. Document every
   public item, and explain why where the code does not show it. Update it in the same commit as the code.
-- **Roadmap:** `ROADMAP.md` holds milestones and items: `- [ ]` open, `- [~]` in progress, `- [x]` done.
-  Every item has an id (`R1`, `R2`, …). Never reuse or renumber ids.
-- **Link commits:** after each commit that works on an item, run `vibedeck link R1`. It adds the commit
-  hash to the item; commit that change together with your next one. Without the command, append
-  ` (commits: abc1234)` to the item by hand.
+- **Roadmap:** `ROADMAP.md` holds milestones (`## M1: Title`) and items (`- [ ] R1: Title`): `- [ ]` open,
+  `- [~]` in progress, `- [x]` done. Never reuse or renumber ids. Always keep it current:
+  - When the user asks for something that no item covers, add items before you start, at the end of the
+    milestone that fits, with the next free id (`vibedeck add "Short title" --milestone M1`). Questions
+    and corrections of current work need none.
+  - Before you work on an item, mark it as in progress (`vibedeck start R1`, which also shows in the app
+    which agent works on it).
+  - When an item is finished, mark it as done after its last commit (`vibedeck link R1 --done`). When
+    plans change, update the affected items.
+- **Link commits:** after each commit that works on an item, add its hash to the end of the item, like
+  ` (commits: abc1234, def5678)` (`vibedeck link R1`). Commit that change together with your next one.
+- **Rewriting history:** keep commits as unchanged as possible, and always update every reference to a
+  rewritten commit, in files and in commit messages. After an amend or rebase, the `post-rewrite` hook
+  updates the files if vibedeck is installed. Check the messages yourself. To remove findings of
+  `vibedeck scan` from all commits, use `vibedeck rewrite`, which updates everything.
 - **Document progress:** when an item is done, add an entry to `docs/progress/` with a short text and screenshots of the visible result:
-  `vibedeck progress add "Title" --item R1 --text "…" --image shot.png`. Keep personal data out of screenshots.
+  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, the text and
+  the images from the same folder (`vibedeck progress add "Title" --item R1 --text "…" --image shot.png`).
+  Keep personal data out of screenshots.
 - **Secrets:** never commit secrets, personal email addresses or home directory paths. The git hooks
   check this (`just setup` enables them). Do not bypass them with `--no-verify`.
 - **Private notes:** `.notes/` belongs to the user and is ignored by git. Read files there only when the

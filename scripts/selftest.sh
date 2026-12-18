@@ -21,7 +21,7 @@ A
 chmod +x "$work/fake-agent"
 
 run() { # script
-    sed -e "s|@WORK@|$work|g" scripts/selftest.lib.js "$1" > "$work/script.js"
+    sed -e "s|@WORK@|$work|g" -e "s|@BIN@|$bin|g" scripts/selftest.lib.js "$1" > "$work/script.js"
     VIBEDECK_DATA_DIR="$work/data" VIBEDECK_SELFTEST="$work/script.js" timeout 240 \
         dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1400x900 -- "$bin" 2>&1 |
         tee "$work/log" | grep --line-buffered '^selftest: ' || true

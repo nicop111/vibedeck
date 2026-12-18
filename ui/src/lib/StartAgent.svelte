@@ -56,7 +56,9 @@
     const full = files.length
       ? `${prompt.trim()}\n\nI attached these files, open them first:\n${files.map((f) => `- ${f}`).join("\n")}`.trim()
       : prompt;
-    const run = await app.launch("run_agent", { project, agent, args, prompt: full, title });
+    // Ids of another project mean something else.
+    const items = project === r.project ? (r.items ?? []) : [];
+    const run = await app.launch("run_agent", { project, agent, args, prompt: full, title, items });
     busy = false;
     if (run) {
       void call("setting_set", { key: "agent", value: agent });

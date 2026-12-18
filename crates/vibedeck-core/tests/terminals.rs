@@ -90,6 +90,11 @@ fn database() {
         })
         .unwrap();
     }
+    for item in ["R1", "R12", "R1", "R2"] {
+        db.add_run_item("1", item).unwrap();
+    }
+    assert_eq!(db.run("1").unwrap().unwrap().items, ["R1", "R12", "R2"]);
+    assert!(db.run("2").unwrap().unwrap().items.is_empty());
     db.end_run("1", Some(0)).unwrap();
     db.delete_run("2").unwrap();
     db.close_stale_runs().unwrap();

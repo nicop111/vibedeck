@@ -1,6 +1,6 @@
 This existing project was just set up with vibedeck. Move its plans and knowledge into the standard structure, so that nothing has to be looked up in two places.
 
-Read AGENTS.md (section "Working with vibedeck"), ROADMAP.md, vibedeck.toml and the justfile first. Then read these sources, the README and `git log`:
+Read AGENTS.md (section "Working on this project"), ROADMAP.md, vibedeck.toml and the justfile first. Then read these sources, the README and `git log`:
 
 {{sources}}
 

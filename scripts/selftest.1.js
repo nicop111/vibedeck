@@ -52,6 +52,23 @@ main(async () => {
   await click("Roadmap", "[role=tab]");
   await until("linked commit", async () => (await call("roadmap_view", { project })).milestones[0].items[0].commits.length === 1);
   await log("commit made through the hooks and linked");
+  const state = async (id) => (await call("roadmap_view", { project })).milestones[0].items.find((i) => i.id === id);
+  await type(shell.id, "@BIN@ add 'Second thing' --start; @BIN@ add 'Third thing'; echo ADD''ED\r");
+  await screen("ADDED");
+  if ((await state("R2")).state !== "doing") throw new Error("item was not started");
+  await until("run knows its item", async () => (await call("activity")).runs.find((x) => x.id === shell.id)?.items.join() === "R2");
+  await has("Agent: running");
+  await call("roadmap_edit", { project, edit: { op: "set", id: "R1", state: "done" } });
+  (await until("item to select", () => document.querySelector('[aria-label="Select R3"]:not(:disabled)'))).click();
+  await click("Implement");
+  await until("implement prompt", () => document.querySelector("dialog[open] textarea")?.value.includes("- R3: Third thing"));
+  await fill("Agent", "fake");
+  await click("Start");
+  const worker = await until("agent with the item", async () => (await call("activity")).runs.find((x) => x.items.join() === "R3"));
+  await has("Queued");
+  await call("run_stop", { id: worker.id });
+  await until("item is free again", () => document.querySelector('[aria-label="Select R3"]:not(:disabled)'));
+  await log("roadmap item added, started and sent to an agent");
 
   await click("Tests", "[role=tab]");
   await has("50.0%");

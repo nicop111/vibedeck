@@ -23,7 +23,7 @@ const VERSION_SH: &str = include_str!("../../../templates/version.sh");
 const AGENTS: &str = include_str!("../../../templates/AGENTS.md");
 const AGENTS_SECTION: &str = include_str!("../../../templates/AGENTS.section.md");
 const SETUP_PROMPT: &str = include_str!("../../../templates/setup-prompt.md");
-const SECTION_HEADING: &str = "## Working with vibedeck";
+const SECTION_HEADING: &str = "## Working on this project";
 
 /// A file to create or extend. Nothing is written until it is accepted.
 #[derive(Debug, Clone, Serialize)]
@@ -215,7 +215,7 @@ fn style(cfg: &Config) -> String {
 }
 
 fn agents_section(cfg: &Config) -> String {
-    let section = AGENTS_SECTION.replace("{{style}}", &style(cfg));
+    let section = AGENTS_SECTION.replace("{{style}}", &style(cfg)).replace("{{roadmap}}", roadmap::RULE.trim_end());
     let what = match cfg.progress.method.as_str() {
         "screenshots" => "with screenshots of the visible result (light and dark if both exist)",
         "notes" => "with a short text: what changed and why",
@@ -228,10 +228,60 @@ fn agents_section(cfg: &Config) -> String {
     section.replace(
         "{{progress}}",
         &format!(
-            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`. Keep personal data out of screenshots.",
+            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`).\n  Keep personal data out of screenshots.",
             cfg.progress.path
         ),
     )
+}
+
+/// Rules that describe the files vibedeck reads. Others, like the code style, belong to the project.
+const OWN_RULES: [&str; 4] = ["Roadmap", "Link commits", "Rewriting history", "Document progress"];
+
+/// List items with the name of their rule and the indented lines below, and all text between them.
+fn rules(section: &str) -> Vec<(Option<&str>, String)> {
+    let mut out: Vec<(Option<&str>, String)> = vec![];
+    for line in section.split_inclusive('\n') {
+        if let Some((name, _)) = line.strip_prefix("- **").and_then(|l| l.split_once(":**")) {
+            out.push((Some(name), line.into()));
+        } else if line.starts_with([' ', '\t'])
+            && let Some((Some(_), text)) = out.last_mut()
+        {
+            text.push_str(line);
+        } else {
+            out.push((None, line.into()));
+        }
+    }
+    out
+}
+
+/// Bring vibedeck's own rules in an existing AGENTS.md up to date. Everything else stays.
+fn update_section(agents: &str, cfg: &Config) -> String {
+    let new = agents_section(cfg);
+    let agents = &agents.replacen(roadmap::OLD_HEADING, SECTION_HEADING, 1);
+    let Some((before, section)) = agents.split_once(SECTION_HEADING) else { return joined(agents, &new) };
+    let (section, after) = section.split_at(section.find("\n## ").map_or(section.len(), |i| i + 1));
+    let mut section = section.to_string();
+    if !section.ends_with('\n') {
+        section.push('\n');
+    }
+    let new = new.split_once(SECTION_HEADING).map_or("", |(_, s)| s);
+    let intro = new.split("\n- ").next().unwrap_or_default().trim();
+    if !section.contains(intro) {
+        section = format!("\n\n{intro}\n\n{}", section.trim_start_matches('\n'));
+    }
+    let mut old = rules(&section);
+    let mut at = old.iter().position(|(name, _)| name.is_some()).unwrap_or(old.len());
+    for (name, text) in rules(new).into_iter().filter(|(n, _)| n.is_some_and(|n| OWN_RULES.contains(&n))) {
+        match old.iter().position(|(n, _)| *n == name) {
+            Some(i) => (old[i].1, at) = (text, i + 1),
+            None => {
+                old.insert(at, (name, text));
+                at += 1;
+            }
+        }
+    }
+    let section: String = old.into_iter().map(|(_, text)| text).collect();
+    format!("{before}{SECTION_HEADING}{section}{after}")
 }
 
 fn agents_md(cfg: &Config) -> String {
@@ -377,11 +427,18 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
             )
         };
         d.add("AGENTS.md", text, "Shared knowledge for all agents", false);
-    } else if !agents.contains(SECTION_HEADING) {
+    } else if !agents.contains(SECTION_HEADING) && !agents.contains(roadmap::OLD_HEADING) {
         d.add(
             "AGENTS.md",
             joined(&agents, &agents_section(&cfg)),
             "Adds how agents use the roadmap and progress log",
+            false,
+        );
+    } else if !roadmap::has_rule(&agents) {
+        d.add(
+            "AGENTS.md",
+            update_section(&agents, &cfg),
+            "Updates the rules for agents, for example to keep the roadmap current",
             false,
         );
     }

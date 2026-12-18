@@ -34,6 +34,8 @@ export interface Run {
   ended: number | null;
   exit_code: number | null;
   commit: string;
+  /** Roadmap items the run works on. */
+  items: string[];
 }
 export interface Project {
   path: string;

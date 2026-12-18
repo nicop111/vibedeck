@@ -76,7 +76,8 @@ impl Core {
             id: &run.id,
             argv,
             dir: Path::new(&run.project),
-            env: &[("PATH", path)],
+            // `vibedeck start` uses it to tell which agent works on an item.
+            env: &[("PATH", path), ("VIBEDECK_RUN", run.id.clone())],
             cols: 100,
             rows: 30,
         });
@@ -253,14 +254,24 @@ struct Started {
 }
 
 #[tauri::command(async)]
-fn run_agent(s: S, project: String, agent: String, args: String, prompt: String, title: String) -> Res<Started> {
+fn run_agent(
+    s: S,
+    project: String,
+    agent: String,
+    args: String,
+    prompt: String,
+    title: String,
+    items: Vec<String>,
+) -> Res<Started> {
     let root = s.root(&project)?;
     let a = s.agent(&agent)?;
     let title = match title.trim() {
         "" => prompt.lines().find(|l| !l.trim().is_empty()).unwrap_or(&a.name).chars().take(60).collect(),
         t => t.to_string(),
     };
-    let mut run = Run { args, prompt, ..new_run(&project, "agent", &agent, &title) };
+    let known = roadmap::Roadmap::load(&root)?.unwrap_or_default();
+    let items = items.into_iter().filter(|id| known.items().any(|i| i.id.as_ref() == Some(id))).collect();
+    let mut run = Run { args, prompt, items, ..new_run(&project, "agent", &agent, &title) };
     if !a.session.is_empty() {
         run.session = uuid::Uuid::new_v4().to_string();
     }
@@ -591,6 +602,13 @@ fn roadmap_view(s: S, project: String) -> Res<roadmap::View> {
     Ok(roadmap::view(&s.root(&project)?)?)
 }
 
+/// The prompt for an agent that implements the chosen items.
+#[tauri::command(async)]
+fn roadmap_implement(s: S, project: String, ids: Vec<String>) -> Res<String> {
+    let text = std::fs::read_to_string(cmd::inside(&s.root(&project)?, roadmap::FILE)?)?;
+    Ok(roadmap::implement_prompt(&text, &ids)?)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Edit {
@@ -882,6 +900,7 @@ pub fn run() {
             secrets_fix,
             roadmap_view,
             roadmap_edit,
+            roadmap_implement,
             migration,
             instructions,
             instruction_edit,

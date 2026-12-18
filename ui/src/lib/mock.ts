@@ -53,11 +53,15 @@ const run = (
   ended: now - t + 73,
   exit_code: 0,
   commit: "aaaa12f",
+  items: [],
   ...o,
 });
 const live = { ended: null, exit_code: null };
 const runs: Run[] = [
-  run("1", "weather-station", "agent", "R5: Show the forecast as a chart", "claude", 1500, live),
+  run("1", "weather-station", "agent", "R5: Show the forecast as a chart", "claude", 1500, {
+    ...live,
+    items: ["R5", "R6"],
+  }),
   run("2", "paper-reader", "agent", "Fix the import of scanned documents", "codex", 700, live),
   run("3", "weather-station", "agent", "Plan the project", "claude", 3 * D),
   run("4", "weather-station", "build", "build", "build", 2 * H),
@@ -528,6 +532,12 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     case "secrets_scan":
       return report;
+    case "roadmap_implement":
+      return `Implement these items of ROADMAP.md, one after the other:\n\n${roadmap.milestones
+        .flatMap((m) => m.items)
+        .filter((i) => (a.ids as (string | null)[]).includes(i.id))
+        .map((i) => `- ${i.id}: ${i.title}`)
+        .join("\n")}`;
     case "secrets_fix":
       return "Remove the findings of the secret scan from the whole git history. Keep every commit as unchanged as possible.";
     case "note_list":

@@ -19,7 +19,8 @@ server and no telemetry.
 - **Builds:** buttons for the recipes in the `justfile`, with logs and history
 - **Tests:** results, coverage over time and the lines that no test reaches
 - **Releases:** version tags, release notes, signing, GitHub releases and deploy targets
-- **Roadmap and progress:** milestones linked to commits, and a gallery of screenshots
+- **Roadmap and progress:** milestones linked to commits, and a gallery of screenshots. Select items and
+  let an agent implement them. The roadmap shows which agent works on what
 - **Secrets:** git hooks and a scan of the whole history for secrets, email addresses and home paths.
   An agent can remove findings from all commits, which stay otherwise unchanged
 - **Disk usage:** what takes up space, and safe cleaning of build artifacts
@@ -53,6 +54,9 @@ The app itself uses `git` and `just`. [gitleaks](https://github.com/gitleaks/git
 secret scans, and [gh](https://cli.github.com) only for publishing on GitHub.
 
 ## Standard structure of a project
+
+Projects do not depend on vibedeck. Plans, rules and knowledge are plain files in the repository, so agents started
+anywhere else follow the same rules. The `vibedeck` command only saves them some steps.
 
 | File | Purpose |
 | --- | --- |

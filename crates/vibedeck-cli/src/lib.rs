@@ -26,6 +26,21 @@ enum Command {
         #[arg(long)]
         done: bool,
     },
+    /// Add an item to the roadmap and print its id
+    Add {
+        title: String,
+        /// Number or title, e.g. M2. Default: the first unfinished one
+        #[arg(long)]
+        milestone: Option<String>,
+        /// Start to work on it as well
+        #[arg(long)]
+        start: bool,
+    },
+    /// Mark roadmap items as in progress, and show in the app that this agent works on them
+    Start {
+        #[arg(required = true)]
+        items: Vec<String>,
+    },
     /// Remove a commit from a roadmap item
     Unlink { item: String, commit: String },
     /// Print the roadmap
@@ -103,6 +118,26 @@ pub fn main() -> i32 {
     }
 }
 
+/// Mark items as in progress and note them in the run of the app that this command was called from.
+fn start_items(root: &Path, items: &[String]) -> Result<()> {
+    roadmap::update(root, |t| {
+        items.iter().try_fold(t.to_string(), |t, i| roadmap::set_item(&t, i, Some(State::Doing), None))
+    })?;
+    let dir = db::data_dir();
+    let Some(id) = std::env::var("VIBEDECK_RUN").ok().filter(|_| dir.join("vibedeck.db").is_file()) else {
+        return Ok(());
+    };
+    let db = db::Db::open(&dir)?;
+    // The agent may have moved on to another repository, whose ids mean something else. A worktree is fine.
+    let common = git::git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    if db.run(&id)?.is_some_and(|r| Path::new(common.trim_end()).parent() == Some(Path::new(&r.project))) {
+        for i in items {
+            db.add_run_item(&id, i)?;
+        }
+    }
+    Ok(())
+}
+
 /// Update references to rewritten commits in the files of the project and in the app's own data.
 fn update_references(root: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
     let files = hashes::update_files(root, pairs)?;
@@ -159,6 +194,23 @@ fn run(command: Command) -> Result<i32> {
             })?;
             println!("{item}: linked {}. Commit ROADMAP.md with your next change.", hashes.join(", "));
         }
+        Command::Add { title, milestone, start } => {
+            let mut id = String::new();
+            roadmap::update(&root, |t| {
+                let t = match Roadmap::parse(t).milestones.is_empty() && milestone.is_none() {
+                    true => roadmap::add_milestone(t, "First version", None)?,
+                    false => t.to_string(),
+                };
+                let (t, new) = roadmap::add_item(&t, roadmap::find_milestone(&t, milestone.as_deref())?, &title)?;
+                id = new;
+                Ok(t)
+            })?;
+            println!("{id}");
+            if start {
+                start_items(&root, &[id])?;
+            }
+        }
+        Command::Start { items } => start_items(&root, &items)?,
         Command::Unlink { item, commit } => {
             // The commit may no longer exist, then the hash is taken as written.
             let hash = git::short(&root, &commit).unwrap_or(commit);

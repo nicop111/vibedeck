@@ -5,6 +5,7 @@ import {
   type Agent,
   type Environment,
   type Finding,
+  type Item,
   type Migration,
   type Project,
   type Run,
@@ -38,6 +39,8 @@ export interface StartRequest {
   prompt?: string;
   title?: string;
   files?: string[];
+  /** Roadmap items the agent will work on. */
+  items?: string[];
 }
 export interface Question {
   title: string;
@@ -86,6 +89,14 @@ class AppState {
   async migrate(project: string) {
     const m = await this.try(call<Migration>("migration", { project }));
     if (m) this.starting = { project, prompt: m.prompt, title: "Migrate to the vibedeck structure" };
+  }
+
+  /** Open the start dialog with the task to implement roadmap items. */
+  async implement(project: string, items: Item[]) {
+    const ids = items.flatMap((i) => i.id ?? []);
+    const prompt = await this.try(call<string>("roadmap_implement", { project, ids }));
+    const title = items.length === 1 ? `${ids[0]}: ${items[0]!.title}` : `Implement ${ids.join(", ")}`;
+    if (prompt) this.starting = { project, prompt, title, items: ids };
   }
 
   /** Open the start dialog with the task to remove findings of the secret scan from the history. */

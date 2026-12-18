@@ -13,9 +13,12 @@
   let title = $state("");
   let milestone = $state<{ title: string; target: string } | null>(null);
   let all = $state(false);
+  let selected = $state<string[]>([]);
 
   $effect(() => {
     void app.version;
+    // Agents change the roadmap while they work.
+    if (app.runsIn(project).length) void app.activity;
     void app.try(call<Roadmap>("roadmap_view", { project })).then((m) => m && (map = m));
     void call<Entry[]>("progress_list", { project })
       .then((e) => (entries = e))
@@ -31,6 +34,15 @@
   const items = $derived(map?.milestones.flatMap((m) => m.items) ?? []);
   const withIds = $derived(items.filter((i) => i.id));
   const done = (l: Item[]) => l.filter((i) => i.state === "done").length;
+  /** The running agent that has this item. */
+  const worker = (i: Item) =>
+    i.id && i.state !== "done" ? app.runsIn(project).find((r) => r.items.includes(i.id!)) : undefined;
+  const selectable = (i: Item) => !!i.id && i.state !== "done" && !worker(i);
+  const chosen = $derived(items.filter((i) => selectable(i) && selected.includes(i.id!)));
+  // Started or finished items must not come back as selected later.
+  $effect(() => {
+    if (map && chosen.length !== selected.length) selected = chosen.map((i) => i.id!);
+  });
   const today = new Date().toISOString().slice(0, 10);
 
   /** Commits per week, the last 26 weeks. */
@@ -120,6 +132,12 @@
     <section class="panel" id="m{mi}">
       <div class="row head">
         <h2 class="grow">{m.title}</h2>
+        {#if m.items.some((i) => selectable(i) && !selected.includes(i.id!))}<button
+            class="plain small"
+            onclick={() => (selected = [...new Set([...selected, ...m.items.filter(selectable).map((i) => i.id!)])])}
+          >
+            Select unfinished
+          </button>{/if}
         <button
           class="plain small"
           onclick={() => {
@@ -131,8 +149,18 @@
         </button>
       </div>
       {#each m.items as i (i.line)}
+        {@const agent = worker(i)}
         <div class="item" style:padding-left="{12 + i.depth * 22}px">
           <div class="row">
+            <input
+              type="checkbox"
+              class="select"
+              class:none={i.state === "done" || !i.id}
+              aria-label="Select {i.id}"
+              disabled={!selectable(i)}
+              value={i.id}
+              bind:group={selected}
+            />
             <button
               class="state {i.state}"
               disabled={!i.id}
@@ -153,6 +181,17 @@
               </span>
               {#if i.commits.length}<span class="chip">{plural(i.commits.length, "commit")}</span>{/if}
             </button>
+            {#if agent}
+              {@const status = app.status(agent)}
+              <button
+                class="small agent"
+                class:queued={i.state === "open"}
+                use:tip={`${agent.title}. Click to show the agent.`}
+                onclick={() => app.show(agent, true)}
+              >
+                <Icon name="agent" size={14} />{i.state === "open" ? "Queued" : `Agent: ${status}`}
+              </button>
+            {/if}
           </div>
           {#if i.id && open === i.id}
             {@const log = entries.filter((e) => e.item === i.id)}
@@ -196,17 +235,9 @@
                 >
                   <Icon name="edit" size={13} />Edit
                 </button>
-                <button
-                  class="small"
-                  onclick={() =>
-                    (app.starting = {
-                      project,
-                      title: `${i.id}: ${i.title}`,
-                      prompt: `Work on roadmap item ${i.id}: ${i.title}${i.notes ? `\n${i.notes}` : ""}\n\nRead AGENTS.md and ROADMAP.md first.`,
-                    })}
-                >
-                  <Icon name="agent" size={14} />Start agent on this
-                </button>
+                {#if selectable(i)}<button class="small" onclick={() => app.implement(project, [i])}>
+                    <Icon name="agent" size={14} />Implement
+                  </button>{/if}
               </div>
             </div>
           {/if}
@@ -232,6 +263,17 @@
       {/if}
     </section>
   {/each}
+
+  {#if chosen.length}
+    <div class="panel row chosen">
+      <span class="grow">
+        <strong>{plural(chosen.length, "item")} selected</strong>
+        <span class="muted">{chosen.map((i) => i.id).join(", ")}</span>
+      </span>
+      <button onclick={() => (selected = [])}>Clear</button>
+      <button class="primary" onclick={() => app.implement(project, chosen)}><Icon name="agent" />Implement</button>
+    </div>
+  {/if}
 
   {#if milestone}
     <form
@@ -296,6 +338,28 @@
 {/if}
 
 <style>
+  .select {
+    flex: none;
+    margin: 0 4px 0 0;
+  }
+  .select.none {
+    visibility: hidden;
+    padding: 0;
+  }
+  .agent {
+    flex: none;
+    color: var(--accent);
+  }
+  .agent.queued {
+    color: var(--ink-2);
+  }
+  .chosen {
+    position: sticky;
+    bottom: 12px;
+    z-index: 2;
+    padding: 10px 12px 10px 16px;
+    border-color: var(--accent);
+  }
   .rail {
     display: grid;
     grid-template-columns: repeat(var(--n), minmax(150px, 1fr));

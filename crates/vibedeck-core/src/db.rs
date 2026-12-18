@@ -30,6 +30,8 @@ pub struct Run {
     pub ended: Option<i64>,
     pub exit_code: Option<i32>,
     pub commit: String,
+    /// Roadmap items the run works on.
+    pub items: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,7 +70,8 @@ pub fn data_dir() -> PathBuf {
     }
 }
 
-const COLUMNS: &str = "id, project, kind, title, what, args, prompt, session, started, ended, exit_code, commit_hash";
+const COLUMNS: &str =
+    "id, project, kind, title, what, args, prompt, session, started, ended, exit_code, commit_hash, items";
 
 fn run_row(r: &Row) -> rusqlite::Result<Run> {
     Ok(Run {
@@ -84,6 +87,7 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
         ended: r.get(9)?,
         exit_code: r.get(10)?,
         commit: r.get(11)?,
+        items: r.get::<_, String>(12)?.split_whitespace().map(Into::into).collect(),
     })
 }
 
@@ -114,6 +118,15 @@ impl Db {
                  covered INTEGER NOT NULL, total INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
+        // Added later. Another process may do the same at this moment.
+        let has_items = "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'items'";
+        let missing = || c.query_row(has_items, [], |r| r.get::<_, i64>(0)).map(|n| n == 0);
+        if missing()?
+            && let Err(e) = c.execute("ALTER TABLE runs ADD COLUMN items TEXT NOT NULL DEFAULT ''", [])
+            && missing()?
+        {
+            return Err(e.into());
+        }
         Ok(Self(Mutex::new(c)))
     }
 
@@ -149,7 +162,7 @@ impl Db {
 
     pub fn add_run(&self, r: &Run) -> Result<()> {
         self.c().execute(
-            &format!("INSERT INTO runs ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)"),
+            &format!("INSERT INTO runs ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)"),
             params![
                 r.id,
                 r.project,
@@ -162,8 +175,20 @@ impl Db {
                 r.started,
                 r.ended,
                 r.exit_code,
-                r.commit
+                r.commit,
+                r.items.join(" ")
             ],
+        )?;
+        Ok(())
+    }
+
+    /// Note that a run works on a roadmap item as well.
+    pub fn add_run_item(&self, id: &str, item: &str) -> Result<()> {
+        // One statement, because several processes write here.
+        self.c().execute(
+            "UPDATE runs SET items = TRIM(items || ' ' || ?2)
+             WHERE id = ?1 AND INSTR(' ' || items || ' ', ' ' || ?2 || ' ') = 0",
+            [id, item],
         )?;
         Ok(())
     }
