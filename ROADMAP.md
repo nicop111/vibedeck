@@ -24,9 +24,10 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R16: Migration of existing plans and rules by an agent on import (commits: b11672d)
 - [x] R17: Manage the agent instructions of a repository (commits: b11672d)
 - [x] R18: Remove findings of the secret scan from the history with an agent (commits: 66e0173)
-- [x] R19: Tell every agent to keep the roadmap current and to add requests to it
-- [x] R20: Let agents implement selected roadmap items, and show which agent works on what
-- [x] R21: Keep projects independent of vibedeck: all rules for agents are in the repository
+- [x] R19: Tell every agent to keep the roadmap current and to add requests to it (commits: 2cf4860)
+- [x] R20: Let agents implement selected roadmap items, and show which agent works on what (commits: 2cf4860)
+- [x] R21: Keep projects independent of vibedeck: all rules for agents are in the repository (commits: 2cf4860)
+- [~] R22: Tell every agent to commit often and to update commit references after every rewrite
 
 ## M3: Release
 

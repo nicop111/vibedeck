@@ -25,8 +25,10 @@ const IMPLEMENT: &str = include_str!("../../../templates/implement-prompt.md");
 pub const OLD_HEADING: &str = "## Working with vibedeck";
 
 /// Whether a project's AGENTS.md already has the current rules, in whatever wording.
+/// Add a marker for each new rule, otherwise older projects are not offered it.
 pub fn has_rule(agents: &str) -> bool {
-    agents.contains("vibedeck start") && !agents.contains(OLD_HEADING)
+    ["vibedeck start", "- **Commit often:**", "- **Rewriting history:**"].iter().all(|m| agents.contains(m))
+        && !agents.contains(OLD_HEADING)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

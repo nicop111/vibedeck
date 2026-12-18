@@ -365,11 +365,19 @@ fn old_rules_are_updated() {
             && new.ends_with(tail),
         "{new}"
     );
-    assert!(new.contains(&format!("by hand.\n\n{own}{}- **Link commits:**", roadmap::RULE)), "{new}");
+    assert!(new.contains(&format!("by hand.\n\n{own}{}- **Commit often:**", roadmap::RULE)), "{new}");
     assert_eq!(new.matches("- **Roadmap:**").count(), 3);
+    assert!(new.contains("\n- **Link commits:**") && new.contains("\n- **Rewriting history:** whenever"), "{new}");
     assert!(!new.contains("old\n"));
     assert_eq!(update(&new), None, "nothing left to update");
     assert!(check());
+    // Projects that have some of the rules get those that were added later.
+    for rule in ["Commit often", "Rewriting history"] {
+        let start = new.find(&format!("- **{rule}:**")).unwrap();
+        let end = start + new[start..].find("\n- **").unwrap() + 1;
+        assert_eq!(update(&format!("{}{}", &new[..start], &new[end..])).as_ref(), Some(&new), "{rule}");
+        assert!(!check());
+    }
     for text in ["## Working with vibedeck", "## Working on this project", "# A"] {
         let new = update(text).unwrap();
         assert!(new.contains("## Working on this project\n\nThese rules apply") && !new.contains(roadmap::OLD_HEADING));

@@ -235,7 +235,7 @@ fn agents_section(cfg: &Config) -> String {
 }
 
 /// Rules that describe the files vibedeck reads. Others, like the code style, belong to the project.
-const OWN_RULES: [&str; 4] = ["Roadmap", "Link commits", "Rewriting history", "Document progress"];
+const OWN_RULES: [&str; 5] = ["Roadmap", "Commit often", "Link commits", "Rewriting history", "Document progress"];
 
 /// List items with the name of their rule and the indented lines below, and all text between them.
 fn rules(section: &str) -> Vec<(Option<&str>, String)> {

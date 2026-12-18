@@ -71,12 +71,14 @@ not installed, do the same by hand.
     which agent works on it).
   - When an item is finished, mark it as done after its last commit (`vibedeck link R1 --done`). When
     plans change, update the affected items.
+- **Commit often:** commit each small, complete step as soon as it works, without waiting to be asked, and do not
+  collect unrelated changes in one commit. Commit only your own changes, with a message that says what and why.
 - **Link commits:** after each commit that works on an item, add its hash to the end of the item, like
   ` (commits: abc1234, def5678)` (`vibedeck link R1`). Commit that change together with your next one.
-- **Rewriting history:** keep commits as unchanged as possible, and always update every reference to a
-  rewritten commit, in files and in commit messages. After an amend or rebase, the `post-rewrite` hook
-  updates the files if vibedeck is installed. Check the messages yourself. To remove findings of
-  `vibedeck scan` from all commits, use `vibedeck rewrite`, which updates everything.
+- **Rewriting history:** whenever you amend, rebase or rewrite commits in any other way, update every reference to
+  their old hashes, in files and in commit messages, and keep the commits otherwise as unchanged as possible. The
+  `post-rewrite` hook updates the files after an amend or rebase if vibedeck is installed. Check the messages
+  yourself. To remove findings of `vibedeck scan` from all commits, use `vibedeck rewrite`, which updates everything.
 - **Document progress:** when an item is done, add an entry to `docs/progress/` with a short text and screenshots of the visible result:
   `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, the text and
   the images from the same folder (`vibedeck progress add "Title" --item R1 --text "…" --image shot.png`).
