@@ -10,11 +10,15 @@ use crate::config::Config;
 use crate::tech::{self, Found};
 use crate::{cmd, git, just, project, roadmap, secrets};
 
-const HOOKS: [(&str, &str); 3] = [
+const HOOKS: [(&str, &str); 4] = [
+    ("format-staged", include_str!("../../../templates/githooks/format-staged")),
     ("pre-commit", include_str!("../../../templates/githooks/pre-commit")),
     ("commit-msg", include_str!("../../../templates/githooks/commit-msg")),
     ("post-rewrite", include_str!("../../../templates/githooks/post-rewrite")),
 ];
+/// Added to an existing pre-commit hook.
+const CALL_FORMAT: &str = "\"$(git rev-parse --show-toplevel)/.githooks/format-staged\" || exit 1 # added by vibedeck";
+const FIRST_FORMAT: &str = "Commits will format the whole project. Run `just format` once and commit the result on its own, so that it does not mix with other changes.";
 const VERSION_SH: &str = include_str!("../../../templates/version.sh");
 const AGENTS: &str = include_str!("../../../templates/AGENTS.md");
 const AGENTS_SECTION: &str = include_str!("../../../templates/AGENTS.section.md");
@@ -92,6 +96,8 @@ fn recipe_text(cfg: &Config, found: &[Found], wanted: &[&str], hooks: bool) -> S
         "release" => "Build the optimised release",
         "run" => "Run the app",
         "test" => "Run all tests",
+        "coverage" => "Measure which lines the tests cover",
+        "format" => "Format all code (the pre-commit hook does this too)",
         "lint" => "Check formatting and lints",
         "clean" => "Remove all build artifacts",
         "version" => "Print the version of the current commit",
@@ -119,15 +125,17 @@ fn recipe_text(cfg: &Config, found: &[Found], wanted: &[&str], hooks: bool) -> S
                             "#!/usr/bin/env bash".into(),
                             "set -euo pipefail".into(),
                             "# Asks for the keystore password.".into(),
-                            "tools=$(ls -d \"${ANDROID_HOME:-$HOME/Android/Sdk}\"/build-tools/* | sort -V | tail -n 1)".into(),
+                            "# Build tools of the SDK, or the ones installed on the system.".into(),
+                            "tools=$(ls -d \"${ANDROID_HOME:-$HOME/Android/Sdk}\"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)".into(),
+                            "[ -z \"$tools\" ] || PATH=\"$tools:$PATH\"".into(),
                             "aligned=\"{{without_extension(file)}}-aligned.apk\"".into(),
-                            "\"$tools/zipalign\" -P 16 -f 4 '{{file}}' \"$aligned\"".into(),
+                            "zipalign -P 16 -f 4 '{{file}}' \"$aligned\"".into(),
                             format!(
-                                "\"$tools/apksigner\" sign --ks \"${{KEYSTORE:-{}}}\" --ks-key-alias '{alias}' --out '{{{{without_extension(file)}}}}-signed.apk' \"$aligned\"",
+                                "apksigner sign --ks \"${{KEYSTORE:-{}}}\" --ks-key-alias '{alias}' --out '{{{{without_extension(file)}}}}-signed.apk' \"$aligned\"",
                                 key.replacen('~', "$HOME", 1)
                             ),
                             "rm \"$aligned\"".into(),
-                            "\"$tools/apksigner\" verify --print-certs '{{without_extension(file)}}-signed.apk'".into(),
+                            "apksigner verify --print-certs '{{without_extension(file)}}-signed.apk'".into(),
                         ]);
                     }
                     _ => lines.push(format!("gpg --armor --detach-sign --local-user '{key}' '{{{{file}}}}'")),
@@ -143,7 +151,7 @@ fn recipe_text(cfg: &Config, found: &[Found], wanted: &[&str], hooks: bool) -> S
                     for c in *cmds {
                         // Doubled braces would start a just expression.
                         let c = c.replace("{{", "{{{{");
-                        lines.push(if f.dir.is_empty() {
+                        lines.push(if f.dir.is_empty() || c.starts_with('#') {
                             c
                         } else {
                             format!("cd {} && {}", shell_words::quote(&f.dir), c.trim_start_matches('@'))
@@ -179,17 +187,45 @@ fn has_signing(cfg: &Config) -> bool {
     matches!(cfg.signing.method.as_str(), "android" | "gpg")
 }
 
+/// Formatting and documentation rules for the project's languages.
+fn style(cfg: &Config) -> String {
+    let mut techs: Vec<&tech::Tech> = cfg.technologies.iter().map(|t| tech::get(t)).collect();
+    if techs.is_empty() {
+        techs.push(tech::get("generic"));
+    }
+    // Tauri already names the rules of its Rust and web parts.
+    if techs.iter().any(|t| t.id == "tauri") {
+        techs.retain(|t| t.id != "rust" && t.id != "node");
+    }
+    let each = |f: fn(&tech::Tech) -> &str| match techs[..] {
+        [t] => f(t).to_string(),
+        _ => techs.iter().map(|t| format!("{}: {}", t.label, f(t))).collect::<Vec<_>>().join("; "),
+    };
+    let run = cfg.recipes.get("format").map_or("format", String::as_str);
+    let formatting = if run.is_empty() {
+        "Format what you change before you commit".to_string()
+    } else {
+        format!("`just {run}` formats everything, and the pre-commit hook runs it")
+    };
+    format!(
+        "- **Formatting:** {}.\n  {formatting}. Keep the formatter's default style unless the project configures another one.\n- **Documentation:** {}.\n  Document every public item, and explain why where the code does not show it. Update the\n  documentation in the same commit as the code.",
+        each(|t| t.formatter),
+        each(|t| t.docs)
+    )
+}
+
 fn agents_section(cfg: &Config) -> String {
+    let section = AGENTS_SECTION.replace("{{style}}", &style(cfg));
     let what = match cfg.progress.method.as_str() {
         "screenshots" => "with screenshots of the visible result (light and dark if both exist)",
         "notes" => "with a short text: what changed and why",
         "both" => "with a short text and screenshots of the visible result",
         _ => {
-            return AGENTS_SECTION.replace("{{progress}}\n", "");
+            return section.replace("{{progress}}\n", "");
         }
     };
     let image = if cfg.progress.method == "notes" { "" } else { " --image shot.png" };
-    AGENTS_SECTION.replace(
+    section.replace(
         "{{progress}}",
         &format!(
             "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`. Keep personal data out of screenshots.",
@@ -294,13 +330,21 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
     let hooks_path = git::config_get(root, "core.hooksPath");
     let own_hooks = hooks_path.as_deref().is_none_or(|h| h.trim_end_matches('/') == ".githooks");
     match just::file(root) {
-        None => d.add("justfile", justfile(&cfg, &found_or_generic), "Standard commands", false),
+        None => {
+            let text = justfile(&cfg, &found_or_generic);
+            if text.contains("\nformat:") {
+                notices.push(FIRST_FORMAT.into());
+            }
+            d.add("justfile", text, "Standard commands", false);
+        }
         Some(f) if !recipes.is_empty() => {
             let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let have = |n: &str| recipes.iter().any(|r| r.name == n);
             let mut missing: Vec<&str> = just::standard(&cfg, &recipes)
                 .into_iter()
                 .filter(|s| s.recipe.is_none() && !have(&s.name))
+                // Mapped to nothing: the project does not want it.
+                .filter(|s| cfg.recipes.get(&s.name).is_none_or(|r| !r.is_empty()))
                 .filter_map(|s| just::STANDARD.iter().find(|n| **n == s.name).copied())
                 .collect();
             if has_signing(&cfg) && !have("sign") {
@@ -309,6 +353,9 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
             let add = recipe_text(&cfg, &found, &missing, own_hooks);
             if !add.is_empty() {
                 let text = std::fs::read_to_string(&f)?;
+                if add.contains("\nformat:") {
+                    notices.push(FIRST_FORMAT.into());
+                }
                 let what = format!("Adds the missing recipes: {}", missing.join(", "));
                 d.add(&name, joined(&text, add.trim_start_matches('\n')), &what, false);
             }
@@ -357,9 +404,23 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
         for (name, text) in HOOKS {
             let p = format!(".githooks/{name}");
             if d.missing(&p) {
-                d.add(&p, text.into(), "Checks commits for secrets, emails and personal paths", true);
+                let why = match name {
+                    "format-staged" => "Formats the code before each commit",
+                    "post-rewrite" => "Updates commit hashes in ROADMAP.md after an amend or rebase",
+                    "commit-msg" => "Checks commit messages for secrets, emails and personal paths",
+                    _ => "Checks commits for secrets, emails and personal paths",
+                };
+                d.add(&p, text.into(), why, true);
             } else if read(&p) != text {
-                notices.push(format!("{p} already exists and is kept."));
+                let old = read(&p);
+                let shell = old.lines().next().is_some_and(|l| l.starts_with("#!") && l.ends_with("sh"));
+                match old.split_once('\n') {
+                    Some((first, rest)) if name == "pre-commit" && shell && !old.contains("format-staged") => {
+                        let text = format!("{first}\n{CALL_FORMAT}\n{rest}");
+                        d.add(&p, text, "Formats the code first. Everything else in your hook stays", true);
+                    }
+                    _ => notices.push(format!("{p} already exists and is kept.")),
+                }
             }
         }
         let active: Vec<String> = std::fs::read_dir(root.join(".git/hooks"))
@@ -516,6 +577,17 @@ pub struct Created {
 }
 
 pub fn validate(cfg: &Config) -> Result<()> {
+    for (i, t) in cfg.deploy.iter().enumerate() {
+        if t.name.trim().is_empty() || t.recipe.trim().is_empty() {
+            bail!("a deploy target needs a name and a recipe");
+        }
+        if cfg.deploy[..i].iter().any(|o| o.name == t.name) {
+            bail!("there are two deploy targets called {}", t.name);
+        }
+        if !t.url.is_empty() && !(t.url.starts_with("https://") || t.url.starts_with("http://")) {
+            bail!("the address of {} has to start with https:// or http://", t.name);
+        }
+    }
     let ok = |s: &str| {
         !s.is_empty() && !s.starts_with(['.', '-']) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
     };

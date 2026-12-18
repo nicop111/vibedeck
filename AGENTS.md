@@ -40,6 +40,9 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
 
 - **Commands:** use the recipes in the `justfile` (`just` lists them). Add new commands there.
   `just clean` must remove every build artifact and nothing else.
+- **Formatting:** rustfmt and Prettier. `just format` formats everything, and the pre-commit hook runs it.
+- **Documentation:** rustdoc (`///`, `//!`) for Rust, TSDoc (`/** … */`) for TypeScript. Document every
+  public item, and explain why where the code does not show it. Update it in the same commit as the code.
 - **Roadmap:** `ROADMAP.md` holds milestones and items: `- [ ]` open, `- [~]` in progress, `- [x]` done.
   Every item has an id (`R1`, `R2`, …). Never reuse or renumber ids.
 - **Link commits:** after each commit that works on an item, run `vibedeck link R1`. It adds the commit

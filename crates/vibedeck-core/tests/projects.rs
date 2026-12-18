@@ -1,7 +1,9 @@
 mod common;
 use common::*;
 use std::collections::BTreeMap;
-use vibedeck_core::{config::Config, disk, git::git, just, notes, progress, release, roadmap, scaffold};
+use vibedeck_core::{
+    agents, config::Config, coverage, disk, git::git, just, notes, progress, release, roadmap, scaffold,
+};
 
 fn new_project(parent: &std::path::Path, cfg: Config) -> anyhow::Result<scaffold::Created> {
     scaffold::create(&scaffold::New {
@@ -199,8 +201,146 @@ fn roadmap_view_notes_progress_and_version() {
     let mut c = Config::default();
     c.versioning.scheme = "date-hash".into();
     assert!(release::version(&r.root, &c).ends_with(&b[..7]));
-    assert!(release::github_command(&r.root, "push", "", &[]).is_err(), "GitHub is off by default");
+    assert!(release::command(&r.root, "create", &Default::default()).is_err(), "GitHub is off by default");
 
     git(&r.root, &["add", "-f", ".notes/Ideas.md"]).unwrap();
     assert!(notes::save(&r.root, "Ideas", "y").is_err(), "tracked notes are not private");
+}
+
+#[test]
+fn coverage_reports() {
+    let r = Repo::new();
+    r.write("src/a.rs", "1\n2\n3\n").write("app/src/main/kotlin/x/B.kt", "1\n2\n").write("pkg/c.py", "1\n").commit("a");
+    assert!(coverage::report(&r.root).unwrap().is_none());
+    let abs = r.root.join("src/a.rs");
+    r.write(
+        "lcov.info",
+        &format!("SF:{}\nDA:1,2\nDA:2,0\nend_of_record\nSF:/elsewhere/z.rs\nDA:1,1\nend_of_record\n", abs.display()),
+    );
+    assert_eq!(coverage::report(&r.root).unwrap().unwrap().files[0].path, "src/a.rs");
+    // A second run covers another line.
+    r.write("coverage/lcov.info", "SF:src/a.rs\nDA:2,0\nDA:3,1\nend_of_record\n");
+    r.write("coverage.xml", r#"<?xml version="1.0"?><!DOCTYPE coverage SYSTEM "x.dtd"><coverage><packages><package><classes><class filename="c.py"><methods><method><lines><line number="1" hits="9"/></lines></method></methods><lines><line number="1" hits="0"/></lines></class></classes></package></packages></coverage>"#);
+    r.write("app/build/reports/jacoco/test/jacocoTestReport.xml", r#"<report name="a"><package name="x"><sourcefile name="B.kt"><line nr="1" mi="0" ci="3"/><line nr="2" mi="2" ci="0"/></sourcefile></package></report>"#);
+    let c = coverage::report(&r.root).unwrap().unwrap();
+    let got: Vec<_> = c.files.iter().map(|f| (f.path.as_str(), f.covered, f.total)).collect();
+    assert_eq!(got, [("app/src/main/kotlin/x/B.kt", 1, 2), ("pkg/c.py", 0, 1), ("src/a.rs", 2, 3)]);
+    assert_eq!((c.covered, c.total, c.stale), (3, 6, false));
+    assert_eq!(coverage::source(&r.root, "src/a.rs").unwrap().lines[&2], 0);
+    assert!(coverage::source(&r.root, "/etc/passwd").is_err());
+    r.write("coverage.xml", "<html/>");
+    assert!(coverage::report(&r.root).is_err());
+}
+
+#[test]
+fn releases_and_targets() {
+    let r = Repo::new();
+    r.write("Cargo.toml", "[package]\nname = \"a\"\nversion = \"1.2.3\"\n");
+    r.write("vibedeck.toml", "[versioning]\nscheme = \"semver\"\n[github]\nenabled = true\n# mine\n[[deploy]]\nname = \"old\"\nrecipe = \"x\"\n");
+    let a = r.commit("first");
+    let n = release::next(&r.root).unwrap();
+    assert_eq!((n.last, n.commits.len(), n.suggestions), (None, 1, vec!["v1.2.3".to_string()]));
+    git(&r.root, &["tag", "-a", "v1.2.3", "-m", "x"]).unwrap();
+    let b = r.commit("second");
+    r.write(
+        "ROADMAP.md",
+        &format!("## M1: A\n- [x] R1: Old (commits: {})\n- [x] R2: New thing (commits: {})\n", &a[..7], &b[..7]),
+    );
+    let n = release::next(&r.root).unwrap();
+    assert_eq!((n.last.as_deref(), n.commits.len(), n.notes.as_str()), (Some("v1.2.3"), 1, "- New thing\n"));
+    assert_eq!(n.suggestions, ["v1.2.4", "v1.3.0", "v2.0.0"]);
+    let t = release::tags(&r.root);
+    assert_eq!((t[0].tag.as_str(), t[0].commit.as_str()), ("v1.2.3", &a[..7]));
+    assert_eq!(release::behind(&r.root, &a[..7]), Some(1));
+
+    for bad in ["", "-x", "a b", "a..b", "x;y", "../x", "v1.lock"] {
+        let d = release::Draft { tag: bad.into(), ..Default::default() };
+        assert!(release::command(&r.root, "tag", &d).is_err(), "{bad}");
+    }
+    let d = release::Draft { tag: "v1.3.0".into(), ..Default::default() };
+    assert_eq!(release::command(&r.root, "tag", &d).unwrap()[..4], ["git", "tag", "-a", "v1.3.0"]);
+    assert!(release::command(&r.root, "release", &d).is_err(), "the commit is not pushed");
+
+    let mut c = Config::load(&r.root).unwrap().unwrap();
+    c.deploy = vec![vibedeck_core::config::Target {
+        name: "web".into(),
+        recipe: "deploy".into(),
+        url: "https://example.com".into(),
+        ..Default::default()
+    }];
+    scaffold::validate(&Config { name: "a".into(), ..c.clone() }).unwrap();
+    c.save(&r.root).unwrap();
+    assert_eq!(Config::load(&r.root).unwrap().unwrap().deploy, c.deploy);
+    assert!(!r.read("vibedeck.toml").contains("old"));
+    c.deploy.push(c.deploy[0].clone());
+    assert!(scaffold::validate(&Config { name: "a".into(), ..c.clone() }).is_err(), "names are unique");
+    c.deploy.clear();
+    c.save(&r.root).unwrap();
+    assert!(Config::load(&r.root).unwrap().unwrap().deploy.is_empty());
+}
+
+#[test]
+fn recipe_source() {
+    let r = Repo::new();
+    r.write("justfile", "deploy:\n    echo hi\n");
+    assert!(just::show(&r.root, "deploy").unwrap().contains("echo hi"));
+    assert!(just::show(&r.root, "--version").is_err());
+}
+
+#[test]
+fn commits_are_formatted() {
+    let r = Repo::new();
+    r.write("justfile", "format:\n    sed -i 's/ugly/nice/' *.txt\n").write("CLAUDE.md", "# Brief\n").commit("a");
+    r.write(".githooks/pre-commit", "#!/usr/bin/env bash\n# gitleaks is called here\necho mine >> RAN\n");
+    r.write("vibedeck.toml", "name = \"a\"\ntechnologies = [\"rust\", \"python\"]\n");
+    let p = scaffold::plan(&r.root, None).unwrap();
+    scaffold::apply(&r.root, None, &accept(&p), true).unwrap();
+    assert!(scaffold::plan(&r.root, None).unwrap().proposals.is_empty());
+    let agents = r.read("AGENTS.md");
+    assert!(agents.contains("Rust: rustfmt; Python (uv): Ruff") && agents.contains("docstrings"), "{agents}");
+    assert!(!agents.contains("{{"));
+
+    use std::os::unix::fs::PermissionsExt;
+    let hook = r.root.join(".githooks/pre-commit");
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let commit = |args: &[&str]| git(&r.root, &[&["commit", "-q", "-m", "x"], args].concat());
+    let shown = |f: &str| git(&r.root, &["show", &format!("HEAD:{f}")]).unwrap();
+
+    r.write("a b.txt", "ugly\n");
+    git(&r.root, &["add", "-A"]).unwrap();
+    commit(&[]).unwrap();
+    assert_eq!(shown("a b.txt"), "nice\n");
+    assert_eq!(r.read("RAN"), "mine\n", "the existing hook still runs");
+
+    // Changes that are not staged stay out of the commit.
+    r.write("a b.txt", "nice\nugly one\n");
+    git(&r.root, &["add", "a b.txt"]).unwrap();
+    r.write("a b.txt", "nice\nugly one\nlater\n");
+    commit(&[]).unwrap();
+    assert!(!shown("a b.txt").contains("later"));
+
+    r.write("a b.txt", "ugly 2\n");
+    commit(&["-a"]).unwrap();
+    assert_eq!(shown("a b.txt"), "nice 2\n");
+    r.write("a b.txt", "ugly 3\n");
+    assert!(commit(&["a b.txt"]).unwrap_err().to_string().contains("commit again"));
+    commit(&["a b.txt"]).unwrap();
+    assert_eq!(shown("a b.txt"), "nice 3\n");
+    assert_eq!(git(&r.root, &["status", "--short", "a b.txt"]).unwrap(), "");
+
+    r.write("justfile", "format:\n    exit 1\n").write("a b.txt", "x\n");
+    assert!(commit(&["-a"]).is_err(), "a failing formatter stops the commit");
+    r.write("vibedeck.toml", "name = \"a\"\n[recipes]\nformat = \"\"\n");
+    commit(&["-a"]).unwrap();
+}
+
+#[test]
+fn agents_are_told_to_read_the_rules() {
+    let r = Repo::new();
+    let get = |id: &str| agents::known().into_iter().find(|a| a.id == id).unwrap();
+    assert_eq!(agents::brief(&get("aider"), &r.root, "hi"), "hi");
+    r.write("AGENTS.md", "x");
+    assert_eq!(agents::brief(&get("claude"), &r.root, "hi"), "hi");
+    assert!(agents::brief(&get("gemini"), &r.root, "hi").starts_with("Read AGENTS.md"));
+    assert!(agents::brief(&get("aider"), &r.root, "").ends_with("rules."));
 }

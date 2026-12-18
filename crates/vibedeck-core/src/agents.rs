@@ -88,6 +88,19 @@ pub fn list(custom: &[Agent]) -> Vec<Installed> {
     out
 }
 
+/// These read AGENTS.md (or CLAUDE.md, which points to it) on their own.
+const READS_AGENTS_MD: [&str; 9] =
+    ["claude", "codex", "opencode", "copilot", "cursor", "amp", "crush", "droid", "auggie"];
+
+/// The first prompt of a session. Agents that do not read AGENTS.md on their own are told to,
+/// so that the project's rules reach every agent.
+pub fn brief(a: &Agent, root: &Path, prompt: &str) -> String {
+    if READS_AGENTS_MD.contains(&a.id.as_str()) || !root.join("AGENTS.md").is_file() {
+        return prompt.into();
+    }
+    format!("Read AGENTS.md first and follow its rules.\n\n{prompt}").trim_end().into()
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Launch {
     pub argv: Vec<String>,

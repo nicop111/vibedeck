@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "format": "prettier --log-level warn --write .",
+    "format:check": "prettier --log-level warn --check ."
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/api": "~2.12",
+    "@tauri-apps/plugin-dialog": "~2.8",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "dompurify": "^3.5.1",
@@ -21,7 +23,9 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tsconfig/svelte": "^5.0.9",
-    "playwright": "^1.66.1",
+    "playwright": "^1.65.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.61.1",
     "svelte-check": "^4.8.1",
     "typescript": "~5.9",

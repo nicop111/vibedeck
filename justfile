@@ -37,9 +37,26 @@ ui:
 test: ui
     cargo test --workspace
 
+# Measure which lines the tests cover
+coverage: ui
+    command -v cargo-llvm-cov >/dev/null || cargo install --locked cargo-llvm-cov
+    mkdir -p target/coverage
+    # The remapped home directory would end up in the report.
+    RUSTFLAGS= cargo llvm-cov --workspace --lcov --output-path target/coverage/lcov.info
+
+# Drive the real app through its main features in a headless session
+selftest: build
+    scripts/selftest.sh
+
+# Format all code (the pre-commit hook does this too)
+format:
+    cargo fmt --all
+    npm --prefix ui run format
+
 # Check formatting, lints and UI types
 lint: ui
     cargo fmt --all --check
+    npm --prefix ui run format:check
     cargo clippy --workspace --all-targets -- -D warnings
     npm --prefix ui run check
 

@@ -24,6 +24,9 @@ pub struct Config {
     pub progress: Progress,
     pub artifacts: Artifacts,
     pub secrets: Secrets,
+    pub coverage: Coverage,
+    /// Places this project is deployed to.
+    pub deploy: Vec<Target>,
     /// Standard recipe name → recipe in this justfile, where they differ.
     pub recipes: BTreeMap<String, String>,
 }
@@ -79,6 +82,24 @@ pub struct Secrets {
     pub allow: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Coverage {
+    /// LCOV, Cobertura or JaCoCo files. Empty: look in the usual places.
+    pub reports: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Target {
+    pub name: String,
+    /// Recipe that deploys the current commit.
+    pub recipe: String,
+    pub args: String,
+    /// Where the deployed app can be opened.
+    pub url: String,
+}
+
 impl Default for Progress {
     fn default() -> Self {
         Self { method: "both".into(), path: "docs/progress".into(), extra: vec![] }
@@ -99,6 +120,8 @@ impl Default for Config {
             progress: Progress::default(),
             artifacts: Artifacts::default(),
             secrets: Secrets::default(),
+            coverage: Coverage::default(),
+            deploy: vec![],
             recipes: BTreeMap::new(),
         }
     }
@@ -137,6 +160,15 @@ impl Config {
                 // Removed recipe mappings have to disappear as well.
                 if let Some(t) = doc.get_mut("recipes").and_then(|i| i.as_table_mut()) {
                     t.retain(|k, _| self.recipes.contains_key(k));
+                }
+                // Removed targets too; arrays of tables are always written as a whole.
+                match new.get("deploy") {
+                    Some(d) => {
+                        doc.insert("deploy", d.clone());
+                    }
+                    None => {
+                        doc.remove("deploy");
+                    }
                 }
                 doc.to_string()
             }

@@ -2,6 +2,7 @@
 
 - **Commands:** use the recipes in the `justfile` (`just` lists them). Add new commands there.
   `just clean` must remove every build artifact and nothing else.
+{{style}}
 - **Roadmap:** `ROADMAP.md` holds milestones and items: `- [ ]` open, `- [~]` in progress, `- [x]` done.
   Every item has an id (`R1`, `R2`, …). Never reuse or renumber ids.
 - **Link commits:** after each commit that works on an item, run `vibedeck link R1`. It adds the commit

@@ -10,7 +10,8 @@ use vibedeck_core::db::{Db, Preset, Run, data_dir};
 use vibedeck_core::roadmap::State as ItemState;
 use vibedeck_core::term::{Event, Start, Terminals};
 use vibedeck_core::{
-    agents, cmd, config::Config, disk, git, just, notes, progress, project, release, roadmap, scaffold, secrets,
+    agents, cmd, config::Config, coverage, disk, git, just, notes, progress, project, release, roadmap, scaffold,
+    secrets,
 };
 
 struct Core {
@@ -122,6 +123,8 @@ struct Card {
     #[serde(flatten)]
     summary: project::Summary,
     last_build: Option<Run>,
+    /// Covered lines in percent, from the last measurement.
+    coverage: Option<f64>,
 }
 
 #[tauri::command(async)]
@@ -135,7 +138,9 @@ fn overview(s: S) -> Res<Vec<Card>> {
         .into_iter()
         .map(|summary| {
             let last_build = s.db.runs(&summary.path, "build", 1).unwrap_or_default().pop();
-            Card { summary, last_build }
+            let coverage = s.db.coverage(&summary.path, 1).unwrap_or_default().pop();
+            let coverage = coverage.filter(|c| c.total > 0).map(|c| c.covered as f64 * 100.0 / c.total as f64);
+            Card { summary, last_build, coverage }
         })
         .collect())
 }
@@ -170,6 +175,8 @@ fn project_open(s: S, project: String, target: String, path: Option<String>) -> 
     let root = s.root(&project)?;
     match target.as_str() {
         "remote" => project::open_remote(&root)?,
+        "release" => project::open_release(&root, path.as_deref().unwrap_or_default())?,
+        "deployment" => project::open_target(&root, path.as_deref().unwrap_or_default())?,
         "vscode" => project::open_vscode(&root)?,
         _ => project::open(&root, path.as_deref().unwrap_or_default())?,
     }
@@ -247,7 +254,7 @@ struct Started {
 
 #[tauri::command(async)]
 fn run_agent(s: S, project: String, agent: String, args: String, prompt: String, title: String) -> Res<Started> {
-    s.root(&project)?;
+    let root = s.root(&project)?;
     let a = s.agent(&agent)?;
     let title = match title.trim() {
         "" => prompt.lines().find(|l| !l.trim().is_empty()).unwrap_or(&a.name).chars().take(60).collect(),
@@ -257,7 +264,7 @@ fn run_agent(s: S, project: String, agent: String, args: String, prompt: String,
     if !a.session.is_empty() {
         run.session = uuid::Uuid::new_v4().to_string();
     }
-    let l = agents::launch(&a, &run.args, &run.prompt, &run.session, false)?;
+    let l = agents::launch(&a, &run.args, &agents::brief(&a, &root, &run.prompt), &run.session, false)?;
     s.start(&run, &l.argv, false)?;
     Ok(Started { run, paste: l.paste })
 }
@@ -300,18 +307,109 @@ fn run_shell(s: S, project: String) -> Res<Started> {
     Ok(Started { run, paste: None })
 }
 
-/// The exact command of a GitHub action, to show before it runs.
+/// The exact command of a release step, to show before it runs.
 #[tauri::command(async)]
-fn github_preview(s: S, project: String, action: String, tag: String, files: Vec<String>) -> Res<String> {
-    Ok(shell_words::join(release::github_command(&s.root(&project)?, &action, &tag, &files)?))
+fn release_preview(s: S, project: String, action: String, draft: release::Draft) -> Res<String> {
+    Ok(shell_words::join(release::command(&s.root(&project)?, &action, &draft)?))
 }
 
 #[tauri::command(async)]
-fn run_github(s: S, project: String, action: String, tag: String, files: Vec<String>) -> Res<Started> {
-    let argv = release::github_command(&s.root(&project)?, &action, &tag, &files)?;
-    let run = new_run(&project, "build", &format!("github: {action}"), &format!("GitHub: {action}"));
+fn run_release(s: S, project: String, action: String, draft: release::Draft) -> Res<Started> {
+    let argv = release::command(&s.root(&project)?, &action, &draft)?;
+    let title = match action.as_str() {
+        "create" => "Create GitHub repository".to_string(),
+        "push" => "Push commits".into(),
+        "tag" => format!("Tag {}", draft.tag),
+        "push-tag" => format!("Push tag {}", draft.tag),
+        _ => format!("Publish {}", draft.tag),
+    };
+    let run = Run { args: draft.tag, ..new_run(&project, "build", &format!("release: {action}"), &title) };
     s.start(&run, &argv, false)?;
     Ok(Started { run, paste: None })
+}
+
+#[tauri::command(async)]
+fn run_deploy(s: S, project: String, target: String) -> Res<Started> {
+    let root = s.root(&project)?;
+    let cfg = Config::load_or_default(&root);
+    let Some(t) = cfg.deploy.iter().find(|t| t.name == target) else {
+        return fail(format!("no deploy target {target}"));
+    };
+    if !just::recipes(&root)?.iter().any(|r| r.name == t.recipe) {
+        return fail(format!("the justfile has no recipe {}", t.recipe));
+    }
+    if s.active()?.iter().any(|r| r.project == project && r.kind == "deploy") {
+        return fail("a deployment of this project is already running");
+    }
+    let mut argv = vec!["just".to_string(), t.recipe.clone()];
+    argv.extend(shell_words::split(&t.args)?);
+    let run = Run { args: t.args.clone(), ..new_run(&project, "deploy", &t.name, &format!("Deploy to {}", t.name)) };
+    s.start(&run, &argv, false)?;
+    Ok(Started { run, paste: None })
+}
+
+#[derive(Serialize)]
+struct Deployment {
+    target: vibedeck_core::config::Target,
+    /// The last deployment that succeeded.
+    current: Option<Run>,
+    last: Option<Run>,
+    behind: Option<usize>,
+}
+
+#[tauri::command(async)]
+fn deployments(s: S, project: String) -> Res<Vec<Deployment>> {
+    let root = s.root(&project)?;
+    let runs = s.db.runs(&project, "deploy", 500)?;
+    Ok(Config::load_or_default(&root)
+        .deploy
+        .into_iter()
+        .map(|target| {
+            let mut mine = runs.iter().filter(|r| r.what == target.name);
+            let last = mine.clone().next().cloned();
+            let current = mine.find(|r| r.exit_code == Some(0)).cloned();
+            let behind = current.as_ref().and_then(|c| release::behind(&root, &c.commit));
+            Deployment { target, current, last, behind }
+        })
+        .collect())
+}
+
+#[tauri::command(async)]
+fn release_next(s: S, project: String) -> Res<release::Next> {
+    Ok(release::next(&s.root(&project)?)?)
+}
+
+/// Local tags at once, or with the GitHub releases (network).
+#[tauri::command(async)]
+fn release_list(s: S, project: String, online: bool) -> Res<Vec<release::Release>> {
+    let root = s.root(&project)?;
+    Ok(if online { release::releases(&root)? } else { release::tags(&root) })
+}
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+
+#[derive(Serialize)]
+struct Tests {
+    coverage: Option<coverage::Report>,
+    history: Vec<vibedeck_core::db::Point>,
+    last_test: Option<Run>,
+}
+
+#[tauri::command(async)]
+fn tests(s: S, project: String) -> Res<Tests> {
+    let root = s.root(&project)?;
+    let cfg = Config::load_or_default(&root);
+    let test = cfg.recipes.get("test").map_or("test", String::as_str);
+    Ok(Tests {
+        coverage: coverage::report(&root)?,
+        history: s.db.coverage(&project, 100)?,
+        last_test: s.db.last_run(&project, "build", test)?,
+    })
+}
+
+#[tauri::command(async)]
+fn coverage_source(s: S, project: String, path: String) -> Res<coverage::Source> {
+    Ok(coverage::source(&s.root(&project)?, &path)?)
 }
 
 #[tauri::command(async)]
@@ -611,6 +709,30 @@ fn quit(app: AppHandle, s: S) {
     app.exit(0);
 }
 
+/// Debug builds only: lets scripts/selftest.sh drive the real window.
+#[cfg(debug_assertions)]
+#[tauri::command(async)]
+fn selftest(window: tauri::WebviewWindow, action: String, text: String) {
+    match action.as_str() {
+        "close" => {
+            let _ = window.close();
+        }
+        _ => println!("selftest: {text}"),
+    }
+}
+
+#[cfg(debug_assertions)]
+fn start_selftest(app: &tauri::App) {
+    let Some(script) = std::env::var_os("VIBEDECK_SELFTEST").and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return;
+    };
+    let w = app.get_webview_window("main").expect("main window");
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let _ = w.eval(script);
+    });
+}
+
 #[derive(Clone, Serialize)]
 struct OutputEvent {
     id: String,
@@ -624,6 +746,22 @@ struct ExitEvent {
     code: Option<i32>,
 }
 
+fn after_success(core: &Core, r: &Run) {
+    let root = Path::new(&r.project);
+    let cfg = Config::load_or_default(root);
+    if r.what == cfg.recipes.get("coverage").map_or("coverage", String::as_str) {
+        if let Ok(Some(c)) = coverage::report(root) {
+            let p =
+                vibedeck_core::db::Point { time: c.time, commit: r.commit.clone(), covered: c.covered, total: c.total };
+            let _ = core.db.add_coverage(&r.project, &p);
+        }
+    } else if r.what == "release: release" {
+        // GitHub created the tag; the next release is compared with it.
+        let refspec = format!("refs/tags/{0}:refs/tags/{0}", r.args);
+        let _ = git::git(root, &["fetch", "-q", "origin", &refspec]);
+    }
+}
+
 fn on_event(app: &AppHandle, e: Event) {
     match e {
         Event::Output { id, offset, data } => {
@@ -631,10 +769,13 @@ fn on_event(app: &AppHandle, e: Event) {
         }
         Event::Exit { id, code, output } => {
             let core = app.state::<Core>();
-            if core.db.run(&id).ok().flatten().is_some_and(|r| r.kind == "build") {
+            if let Some(r) = core.db.run(&id).ok().flatten().filter(|r| r.kind == "build" || r.kind == "deploy") {
                 let p = log_path(&id);
                 let _ = std::fs::create_dir_all(p.parent().expect("has parent"));
                 let _ = std::fs::write(p, output);
+                if code == Some(0) {
+                    after_success(core.inner(), &r);
+                }
             }
             let _ = core.db.end_run(&id, code);
             let _ = app.emit("run-exit", ExitEvent { id, code });
@@ -659,6 +800,8 @@ pub fn run() {
             app.manage(Core { db, terms: Terminals::new(move |e| on_event(&handle, e)) });
             // Asking the login shell for its PATH can take a moment; do it early.
             std::thread::spawn(cmd::login_path);
+            #[cfg(debug_assertions)]
+            start_selftest(app);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -684,8 +827,14 @@ pub fn run() {
             run_resume,
             run_recipe,
             run_shell,
-            github_preview,
-            run_github,
+            release_preview,
+            run_deploy,
+            deployments,
+            release_next,
+            release_list,
+            tests,
+            coverage_source,
+            run_release,
             run_write,
             run_resize,
             run_stop,
@@ -726,7 +875,9 @@ pub fn run() {
             attachment_delete,
             setting_get,
             setting_set,
-            quit
+            quit,
+            #[cfg(debug_assertions)]
+            selftest
         ])
         .run(tauri::generate_context!())
         .expect("could not start the app");

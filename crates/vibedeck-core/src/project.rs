@@ -122,6 +122,23 @@ pub fn open_remote(root: &Path) -> anyhow::Result<()> {
     open_with_desktop(root, url.as_ref())
 }
 
+/// Open the address of a deploy target.
+pub fn open_target(root: &Path, name: &str) -> anyhow::Result<()> {
+    let cfg = Config::load_or_default(root);
+    let t = cfg.deploy.iter().find(|t| t.name == name).ok_or_else(|| anyhow::anyhow!("no deploy target {name}"))?;
+    if !(t.url.starts_with("https://") || t.url.starts_with("http://")) {
+        anyhow::bail!("{name} has no web address");
+    }
+    open_with_desktop(root, t.url.as_ref())
+}
+
+/// Open the page of a release on GitHub.
+pub fn open_release(root: &Path, tag: &str) -> anyhow::Result<()> {
+    crate::release::check_tag(tag)?;
+    let web = git::status(root)?.web.ok_or_else(|| anyhow::anyhow!("the remote has no web page"))?;
+    open_with_desktop(root, format!("{web}/releases/tag/{tag}").as_ref())
+}
+
 fn open_with_desktop(root: &Path, target: &std::ffi::OsStr) -> anyhow::Result<()> {
     let opener = if cfg!(target_os = "macos") {
         "open"

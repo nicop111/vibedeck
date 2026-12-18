@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refuses commits that add secrets, email addresses or home directory paths, and commits made
+# Formats the code, then refuses commits that add secrets, email addresses or home directory paths, and commits made
 # under a personal email address. Installed by vibedeck, enabled by `just setup`.
 # False positive you checked: allowlist it in .gitleaks.toml, or commit with --no-verify.
 set -euo pipefail
@@ -10,6 +10,8 @@ fail() {
     [ $# -eq 0 ] || printf '  %s\n' "$@" >&2
     exit 1
 }
+
+"$(git rev-parse --show-toplevel)/.githooks/format-staged" || exit 1
 
 for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
     ident=$(git var "$who")

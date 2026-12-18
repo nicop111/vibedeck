@@ -2,14 +2,15 @@
 
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::{cmd, config::Config};
 
 /// Recipes every project should offer, directly or through `[recipes]` in vibedeck.toml.
-pub const STANDARD: [&str; 9] = ["setup", "build", "release", "run", "test", "lint", "clean", "version", "secrets"];
+pub const STANDARD: [&str; 11] =
+    ["setup", "build", "release", "run", "test", "coverage", "format", "lint", "clean", "version", "secrets"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Param {
@@ -78,8 +79,12 @@ pub fn recipes(root: &Path) -> Result<Vec<Recipe>> {
 
 /// The source text of one recipe, shown before it runs something destructive.
 pub fn show(root: &Path, recipe: &str) -> Result<String> {
+    // `just --show` does not accept `--`, so only known names are passed on.
+    if !recipes(root)?.iter().any(|r| r.name == recipe) {
+        bail!("the justfile has no recipe {recipe}");
+    }
     let mut c = cmd::command("just", root);
-    c.args(["--show", "--", recipe]);
+    c.args(["--show", recipe]);
     cmd::run(c)
 }
 
@@ -96,7 +101,9 @@ pub fn standard(cfg: &Config, recipes: &[Recipe]) -> Vec<Standard> {
 
 /// Guess a mapping for recipes that exist under another common name.
 pub fn guess(recipes: &[Recipe]) -> std::collections::BTreeMap<String, String> {
-    let aliases: [(&str, &[&str]); 7] = [
+    let aliases: [(&str, &[&str]); 9] = [
+        ("format", &["fmt", "fix-format"]),
+        ("coverage", &["cov", "test-coverage", "llvm-cov"]),
         ("setup", &["deps", "install-deps", "bootstrap", "init"]),
         ("build", &["build-all", "compile", "build-rust", "build-android"]),
         ("release", &["build-release", "bundle", "dist", "package", "deb"]),

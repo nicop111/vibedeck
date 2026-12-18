@@ -16,7 +16,7 @@ pub struct Db(Mutex<Connection>);
 pub struct Run {
     pub id: String,
     pub project: String,
-    /// `agent`, `build` or `shell`
+    /// `agent`, `build`, `deploy` or `shell`
     pub kind: String,
     pub title: String,
     /// Agent id or recipe name.
@@ -40,6 +40,15 @@ pub struct Preset {
     pub agent: String,
     pub args: String,
     pub prompt: String,
+}
+
+/// One coverage measurement.
+#[derive(Debug, Clone, Serialize)]
+pub struct Point {
+    pub time: i64,
+    pub commit: String,
+    pub covered: usize,
+    pub total: usize,
 }
 
 pub fn data_dir() -> PathBuf {
@@ -100,6 +109,9 @@ impl Db {
              CREATE TABLE IF NOT EXISTS presets (
                  id INTEGER PRIMARY KEY, name TEXT NOT NULL, agent TEXT NOT NULL,
                  args TEXT NOT NULL, prompt TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS coverage (
+                 project TEXT NOT NULL, time INTEGER NOT NULL, commit_hash TEXT NOT NULL,
+                 covered INTEGER NOT NULL, total INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
         Ok(Self(Mutex::new(c)))
@@ -221,6 +233,50 @@ impl Db {
     pub fn delete_preset(&self, id: i64) -> Result<()> {
         self.c().execute("DELETE FROM presets WHERE id = ?1", [id])?;
         Ok(())
+    }
+
+    pub fn add_coverage(&self, project: &str, p: &Point) -> Result<()> {
+        self.c().execute(
+            "INSERT INTO coverage VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![project, p.time, p.commit, p.covered as i64, p.total as i64],
+        )?;
+        Ok(())
+    }
+
+    /// The latest measurements, oldest first.
+    pub fn coverage(&self, project: &str, limit: usize) -> Result<Vec<Point>> {
+        let c = self.c();
+        let mut s = c.prepare(
+            "SELECT time, commit_hash, covered, total FROM coverage WHERE project = ?1
+             ORDER BY time DESC, rowid DESC LIMIT ?2",
+        )?;
+        let mut v: Vec<Point> = s
+            .query_map(params![project, limit as i64], |r| {
+                Ok(Point {
+                    time: r.get(0)?,
+                    commit: r.get(1)?,
+                    covered: r.get::<_, i64>(2)? as usize,
+                    total: r.get::<_, i64>(3)? as usize,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        v.reverse();
+        Ok(v)
+    }
+
+    /// The last run of one kind and name.
+    pub fn last_run(&self, project: &str, kind: &str, what: &str) -> Result<Option<Run>> {
+        Ok(self
+            .c()
+            .query_row(
+                &format!(
+                    "SELECT {COLUMNS} FROM runs WHERE project = ?1 AND kind = ?2 AND what = ?3
+                     ORDER BY started DESC, rowid DESC LIMIT 1"
+                ),
+                [project, kind, what],
+                run_row,
+            )
+            .optional()?)
     }
 
     pub fn setting(&self, key: &str) -> Option<String> {

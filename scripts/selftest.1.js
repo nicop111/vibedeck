@@ -1,0 +1,109 @@
+main(async () => {
+  const project = "@WORK@/projects/demo";
+  await call("agent_save", { agent: { id: "fake", name: "Fake", command: "@WORK@/fake-agent", prompt: ["{prompt}"], session: [], resume: ["--resume"], custom: true, path: null } });
+
+  await click("Settings");
+  await click("Search again");
+  await has("Fake");
+  await click("New project");
+  await fill("Name", "demo");
+  await fill("What do you want to build?", "a demo");
+  await fill("Create in", "@WORK@/projects");
+  (await until("rust", () => [...document.querySelectorAll("label.check")].find((l) => l.innerText.trim() === "Rust"))).click();
+  await click("Create project");
+  await log("project created");
+
+  await until("start dialog", () => document.querySelector("dialog[open] textarea")?.value.includes("a demo"));
+  await fill("Agent", "fake");
+  await click("Sketch");
+  const c = await until("canvas", () => document.querySelector("canvas"));
+  const r = c.getBoundingClientRect();
+  c.setPointerCapture = () => {};
+  for (const [t, x] of [["pointerdown", 20], ["pointermove", 200], ["pointerup", 200]])
+    c.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1, clientX: r.left + x, clientY: r.top + x }));
+  await sleep(200);
+  await click("Attach sketch");
+  await until("thumbnail", () => document.querySelector("dialog[open] .thumb img"));
+  await click("Start");
+  await screen("sketch.png");
+  await log("agent got prompt and sketch");
+  const agent = (await call("activity")).runs.find((x) => x.kind === "agent");
+  await type(agent.id, "hello\r");
+  await screen("GOT hello");
+  await log("input reaches the agent");
+
+  await click("Build", "[role=tab]");
+  await click(/^Build Build everything/);
+  await has("build: finished (demo)");
+  await log("build finished");
+
+  await click("Terminal");
+  const shell = await until("shell", async () => (await call("activity")).runs.find((x) => x.kind === "shell"));
+  // Shell start-up files may ask something and swallow the first keys.
+  await until("shell prompt", async () => {
+    await type(shell.id, "echo REA''DY\r");
+    await sleep(700);
+    return [...document.querySelectorAll(".xterm-rows")].some((r) => visible(r) && r.innerText.includes("READY"));
+  });
+  await type(shell.id, "git add -A; git commit -q -m 'Build demo' && git log --oneline | wc -l; vibedeck link R1; printf 'SF:src/main.rs\\nDA:1,1\\nDA:2,0\\n' > lcov.info; printf '\\ndeploy:\\n    echo DEPLOYED\\n' >> justfile; echo LIN''KED\r");
+  await screen("LINKED");
+  const last = (await call("overview"))[0].last_commit.subject;
+  if (last !== "Build demo") throw new Error(`commit failed: ${[...document.querySelectorAll(".xterm-rows")].filter(visible).map((r) => r.innerText).join("\n")}`);
+  await click("Roadmap", "[role=tab]");
+  await until("linked commit", async () => (await call("roadmap_view", { project })).milestones[0].items[0].commits.length === 1);
+  await log("commit made through the hooks and linked");
+
+  await click("Tests", "[role=tab]");
+  await has("50.0%");
+  await click("src/main.rs");
+  await has("1 line never ran in a test");
+  document.querySelector("dialog[open] [aria-label=Close]").click();
+  await log("coverage shown");
+
+  await click("Releases", "[role=tab]");
+  await click("Add target");
+  await fill("Name", "Server");
+  await until("deploy recipe", () => [...document.querySelectorAll("dialog[open] option")].some((o) => o.value === "deploy"));
+  await fill("Command that deploys", "deploy");
+  await click("Save");
+  await click("Deploy");
+  await click("Deploy", "dialog button");
+  await has("Deploy to Server: finished");
+  await has("Up to date");
+  await click("Create tag only");
+  await click("Create tag");
+  await until("tag", async () => (await call("release_list", { project, online: false })).length === 1);
+  await log("deployed and tagged");
+
+  await click("Disk", "[role=tab]");
+  await click("Clean build artifacts");
+  await click(/^Delete /);
+  await has("is still running in this project");
+  await log("clean refused while an agent runs");
+  await call("run_stop", { id: agent.id });
+  await call("run_stop", { id: shell.id });
+  await until("stopped", async () => !(await call("activity")).runs.length);
+  await click("Clean build artifacts");
+  await click(/^Delete /);
+  await until("target deleted", async () => !(await call("disk_usage", { project })).artifacts.length);
+  await log("cleaned");
+
+  await click("Notes", "[role=tab]");
+  await click("New note");
+  await click("Create");
+  const area = await until("editor", () => document.querySelector(".editor textarea"));
+  area.value = "private words";
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+  await until("note saved", async () => (await call("note_list", { project }))[0]?.preview === "private words");
+  await log("note saved");
+
+  await click("Secrets", "[role=tab]");
+  await click("Scan entire history");
+  await has("Nothing found");
+  await log("history scanned");
+
+  await call("run_resume", { id: agent.id });
+  await call("selftest", { action: "close", text: "" });
+  await has("Stop everything and quit?");
+  await log("close warning shown");
+});

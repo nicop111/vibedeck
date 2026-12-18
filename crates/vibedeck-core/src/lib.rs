@@ -3,6 +3,7 @@
 pub mod agents;
 pub mod cmd;
 pub mod config;
+pub mod coverage;
 pub mod db;
 pub mod disk;
 pub mod git;

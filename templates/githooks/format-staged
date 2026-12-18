@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Formats the code before a commit: runs the project's `format` recipe and stages the result.
+# Called by the pre-commit hook. `format = ""` under [recipes] in vibedeck.toml turns it off,
+# SKIP_FORMAT=1 skips it once. The secret scan runs in any case.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+[ -z "${SKIP_FORMAT:-}" ] || exit 0
+recipe=format
+if setting=$(grep -m 1 -E '^format *= *"[A-Za-z0-9_-]*"' vibedeck.toml 2>/dev/null); then
+    recipe=$(cut -d '"' -f 2 <<<"$setting")
+fi
+[ -n "$recipe" ] || exit 0
+if ! command -v just >/dev/null; then
+    echo "pre-commit: just is not installed, so the code was not formatted." >&2
+    exit 0
+fi
+case " $(just --summary 2>/dev/null || true) " in
+    *" $recipe "*) ;;
+    *) exit 0 ;;
+esac
+
+mapfile -d '' -t staged < <(git diff --cached --name-only -z --diff-filter=ACMR)
+[ ${#staged[@]} -gt 0 ] || exit 0
+
+# Files with further changes that are not staged must not be staged as a whole.
+declare -A partly=()
+while IFS= read -r -d '' f; do partly[$f]=1; done < <(git diff --name-only -z)
+
+if ! out=$(just "$recipe" 2>&1); then
+    printf '%s\n' "$out" >&2
+    echo "pre-commit: commit refused, \`just $recipe\` failed. Fix it, or skip it once with SKIP_FORMAT=1." >&2
+    exit 1
+fi
+
+declare -A changed=()
+while IFS= read -r -d '' f; do changed[$f]=1; done < <(git diff --name-only -z)
+again=()
+for f in "${staged[@]}"; do
+    if [ -n "${partly[$f]:-}" ]; then
+        echo "pre-commit: $f has changes that are not staged, so its staged part is committed as it is." >&2
+    elif [ -n "${changed[$f]:-}" ]; then
+        again+=("$f")
+    fi
+done
+[ ${#again[@]} -gt 0 ] || exit 0
+
+# `git commit <file>` uses a temporary index. Staging here would leave the real one outdated.
+case "${GIT_INDEX_FILE:-}" in
+    *next-index-*)
+        echo "pre-commit: the files are formatted now. Please commit again." >&2
+        exit 1
+        ;;
+esac
+git --literal-pathspecs add -- "${again[@]}"
+echo "pre-commit: formatted ${#again[@]} file(s)." >&2

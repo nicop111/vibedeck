@@ -70,6 +70,7 @@ fn recognise(p: &Path) -> Option<&'static str> {
     match name {
         "target" if beside(&["Cargo.toml"]) || p.join("CACHEDIR.TAG").is_file() => Some("build"),
         "build" | ".gradle" | ".kotlin" if beside(&gradle) => Some("build"),
+        "coverage" if p.join("lcov.info").is_file() => Some("build"),
         "dist" | "build" if beside(&["vite.config.ts", "vite.config.js", "pyproject.toml"]) => Some("build"),
         "build" if p.join("CMakeCache.txt").is_file() => Some("build"),
         ".svelte-kit" | ".next" | ".nuxt" | ".parcel-cache" if beside(&["package.json"]) => Some("build"),
