@@ -51,6 +51,8 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
   needs judgement. It deletes old files only after the user agrees.
 - 2026-12-18: Rules per repository are the list under `## Instructions` in AGENTS.md. `instructions.rs` edits single
   list items and reads the file again each time, because agents may edit it too.
+- 2026-12-18: Deleting a roadmap item leaves its id in a comment at the end of `ROADMAP.md`, because ids are never
+  reused and commits or progress entries may still name it. `next_id` and agents that edit by hand both see it.
 
 ## Working on this project
 

@@ -28,6 +28,10 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R20: Let agents implement selected roadmap items, and show which agent works on what (commits: 2cf4860)
 - [x] R21: Keep projects independent of vibedeck: all rules for agents are in the repository (commits: 2cf4860)
 - [x] R22: Tell every agent to commit often and to update commit references after every rewrite (commits: 79090f8)
+- [~] R23: The roadmap UI needs a way to edit and delet items
+- [ ] R24: The progress items should be able to combine multiple roadmap items and commits if it makes sense
+- [ ] R25: The progress tab should be able to disply the git history, but keep the current view as standard
+- [ ] R26: In the roadmap the user can select multiple items and send them to the agent, not only one
 
 ## M3: Release
 

@@ -2,6 +2,7 @@
   import { call, type Edit, type Entry, type Item, type ItemState, type Roadmap } from "../lib/api";
   import { ago, dateTime, day, plural } from "../lib/format";
   import Icon from "../lib/Icon.svelte";
+  import Modal from "../lib/Modal.svelte";
   import { app } from "../lib/state.svelte";
   import { tip } from "../lib/tip";
 
@@ -12,6 +13,7 @@
   let adding = $state<number | null>(null);
   let title = $state("");
   let milestone = $state<{ title: string; target: string } | null>(null);
+  let editing = $state<{ id: string; title: string; notes: string } | null>(null);
   let all = $state(false);
   let selected = $state<string[]>([]);
 
@@ -28,6 +30,34 @@
     const m = await app.try(call<Roadmap>("roadmap_edit", { project, edit: e }));
     if (m) map = m;
     return !!m;
+  }
+  async function save() {
+    const { id, title, notes } = editing!;
+    if (title.trim() && (await edit({ op: "set", id, title, notes }))) editing = null;
+  }
+  /** Items nested below an item. They are deleted with it. */
+  function nested(i: Item) {
+    const all = map?.milestones.find((m) => m.items.includes(i))?.items ?? [];
+    const below = all.slice(all.indexOf(i) + 1);
+    const end = below.findIndex((x) => x.depth <= i.depth);
+    return end < 0 ? below : below.slice(0, end);
+  }
+  async function remove(i: Item) {
+    const agent = worker(i);
+    const below = nested(i);
+    const body = [
+      i.title,
+      below.length && `${plural(below.length, "item")} below it will be deleted too.`,
+      agent && `The agent "${agent.title}" has this item and keeps running.`,
+      "Its commits stay. The id is not used again.",
+    ];
+    const yes = await app.confirm({
+      title: `Delete ${i.id}?`,
+      body: body.filter(Boolean).join("\n\n"),
+      action: "Delete",
+      danger: true,
+    });
+    if (yes) await edit({ op: "delete", id: i.id! });
   }
   const next: Record<ItemState, ItemState> = { open: "doing", doing: "done", done: "open" };
   const label: Record<ItemState, string> = { open: "Open", doing: "In progress", done: "Done" };
@@ -192,6 +222,24 @@
                 <Icon name="agent" size={14} />{i.state === "open" ? "Queued" : `Agent: ${status}`}
               </button>
             {/if}
+            {#if i.id}
+              <button
+                class="plain small icon tool"
+                aria-label="Edit {i.id}"
+                use:tip={"Edit"}
+                onclick={() => (editing = { id: i.id!, title: i.title, notes: i.notes })}
+              >
+                <Icon name="edit" size={14} />
+              </button>
+              <button
+                class="plain small icon tool"
+                aria-label="Delete {i.id}"
+                use:tip={"Delete"}
+                onclick={() => remove(i)}
+              >
+                <Icon name="trash" size={14} />
+              </button>
+            {/if}
           </div>
           {#if i.id && open === i.id}
             {@const log = entries.filter((e) => e.item === i.id)}
@@ -225,20 +273,11 @@
                       {e.title}
                     </button>{/each}
                 </p>{/if}
-              <div class="row">
-                <button
-                  class="small"
-                  onclick={async () => {
-                    const t = await app.ask("Edit item", i.title);
-                    if (t) await edit({ op: "set", id: i.id!, title: t });
-                  }}
-                >
-                  <Icon name="edit" size={13} />Edit
-                </button>
-                {#if selectable(i)}<button class="small" onclick={() => app.implement(project, [i])}>
+              {#if selectable(i)}<div class="row">
+                  <button class="small" onclick={() => app.implement(project, [i])}>
                     <Icon name="agent" size={14} />Implement
-                  </button>{/if}
-              </div>
+                  </button>
+                </div>{/if}
             </div>
           {/if}
         </div>
@@ -337,7 +376,35 @@
   {/if}
 {/if}
 
+{#if editing}
+  <Modal title="Edit {editing.id}" onclose={() => (editing = null)}>
+    <form
+      id="edit-item"
+      class="stack"
+      onsubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <label class="field"><span>Title</span><input bind:value={editing.title} /></label>
+      <label class="field">
+        <span>Description</span>
+        <textarea rows="6" bind:value={editing.notes} placeholder="Details for you and the agents. Optional."
+        ></textarea>
+      </label>
+    </form>
+    {#snippet footer()}
+      <button onclick={() => (editing = null)}>Cancel</button>
+      <button class="primary" form="edit-item" disabled={!editing!.title.trim()}>Save</button>
+    {/snippet}
+  </Modal>
+{/if}
+
 <style>
+  .tool {
+    flex: none;
+    color: var(--ink-2);
+  }
   .select {
     flex: none;
     margin: 0 4px 0 0;
@@ -509,7 +576,7 @@
     min-height: 26px;
   }
   .notes {
-    white-space: pre-line;
+    white-space: pre-wrap;
   }
   .none {
     padding: 12px 16px;

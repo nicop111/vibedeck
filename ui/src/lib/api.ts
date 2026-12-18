@@ -297,7 +297,8 @@ export interface Environment {
   version: string;
 }
 export type Edit =
-  | { op: "set"; id: string; state?: ItemState; title?: string }
+  | { op: "set"; id: string; state?: ItemState; title?: string; notes?: string }
+  | { op: "delete"; id: string }
   | { op: "link" | "unlink"; id: string; commit: string }
   | { op: "add_item"; milestone: number; title: string }
   | { op: "add_milestone"; title: string; target: string | null }

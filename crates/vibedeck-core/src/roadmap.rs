@@ -47,7 +47,7 @@ pub struct Item {
     pub state: State,
     pub commits: Vec<String>,
     pub depth: usize,
-    /// Indented text below the item.
+    /// Indented text below the item, without the indentation.
     pub notes: String,
     pub line: usize,
 }
@@ -63,6 +63,8 @@ pub struct Milestone {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Roadmap {
     pub milestones: Vec<Milestone>,
+    /// Ids of deleted items, which must not be used again.
+    pub deleted: Vec<String>,
 }
 
 static HEADING: LazyLock<Regex> =
@@ -73,6 +75,9 @@ static ITEM: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+/// The line that keeps the ids of deleted items. It explains itself to agents that edit the file by hand.
+static DELETED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^<!-- Deleted items, never reuse their ids: (R\d+(?:, R\d+)*) -->\s*$").unwrap());
 
 impl Roadmap {
     pub fn parse(text: &str) -> Self {
@@ -98,14 +103,14 @@ impl Roadmap {
                     r.milestones.push(Milestone { title: "Roadmap".into(), target: None, items: vec![], line: n });
                 }
                 r.milestones.last_mut().unwrap().items.push(item);
-            } else if line.starts_with([' ', '\t'])
-                && let Some(i) = r.milestones.last_mut().and_then(|m| m.items.last_mut())
-            {
-                if !i.notes.is_empty() {
-                    i.notes.push('\n');
-                }
-                i.notes.push_str(line.trim());
+            } else if let Some(c) = DELETED.captures(line) {
+                r.deleted.extend(c[1].split(", ").map(String::from));
             }
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        let starts: Vec<(usize, usize)> = r.items().map(|i| (i.line, i.depth)).collect();
+        for i in r.milestones.iter_mut().flat_map(|m| &mut m.items) {
+            i.notes = dedent(&lines[i.line + 1..block_end(&lines, &starts, i.line, None)]);
         }
         // Headings without checkboxes are ordinary text sections, unless they are planned milestones.
         static MILESTONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^M\d+\b").unwrap());
@@ -130,8 +135,40 @@ impl Roadmap {
     }
 
     fn next_id(&self) -> usize {
-        self.items().filter_map(|i| i.id.as_ref()?[1..].parse::<usize>().ok()).max().unwrap_or(0) + 1
+        let ids = self.items().filter_map(|i| i.id.as_ref()).chain(&self.deleted);
+        ids.filter_map(|id| id[1..].parse::<usize>().ok()).max().unwrap_or(0) + 1
     }
+}
+
+/// The line after the indented text that belongs to the item at `line`. `starts` has the line and depth of
+/// all items. With the depth of the item, items nested below it belong to it too.
+fn block_end(lines: &[&str], starts: &[(usize, usize)], line: usize, depth: Option<usize>) -> usize {
+    let (mut end, mut fenced) = (line + 1, false);
+    for (n, l) in lines.iter().enumerate().skip(line + 1) {
+        let item = starts.iter().find(|s| s.0 == n);
+        if item.is_some_and(|(_, d)| depth.is_none_or(|own| *d <= own)) {
+            break;
+        }
+        // Blank lines count only if more of the block follows.
+        if l.trim().is_empty() {
+            continue;
+        }
+        if !fenced && !l.starts_with([' ', '\t']) {
+            break;
+        }
+        if l.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        end = n + 1;
+    }
+    end
+}
+
+fn dedent(lines: &[&str]) -> String {
+    let indent = |l: &str| l.len() - l.trim_start_matches([' ', '\t']).len();
+    let min = lines.iter().filter(|l| !l.trim().is_empty()).map(|l| indent(l)).min().unwrap_or(0);
+    let text: Vec<_> = lines.iter().map(|l| l.get(min..).unwrap_or("").trim_end()).collect();
+    text.join("\n").trim_matches('\n').to_string()
 }
 
 fn parse_item(line: &str, n: usize) -> Option<Item> {
@@ -182,9 +219,7 @@ fn edit(text: &str, mut f: impl FnMut(&mut Item) -> bool) -> String {
 }
 
 fn edit_one(text: &str, id: &str, mut f: impl FnMut(&mut Item)) -> Result<String> {
-    if !Roadmap::parse(text).items().any(|i| i.id.as_deref() == Some(id)) {
-        bail!("{FILE} has no item {id}");
-    }
+    find(&Roadmap::parse(text), id)?;
     let mut first = true;
     Ok(edit(text, |i| {
         let hit = i.id.as_deref() == Some(id) && std::mem::take(&mut first);
@@ -205,6 +240,86 @@ pub fn set_item(text: &str, id: &str, state: Option<State>, title: Option<&str>)
             i.title = t.clone();
         }
     })
+}
+
+/// Replace the text below an item. Nested items stay.
+pub fn set_notes(text: &str, id: &str, notes: &str) -> Result<String> {
+    let map = Roadmap::parse(text);
+    let item = find(&map, id)?;
+    let notes = dedent(&notes.lines().collect::<Vec<_>>());
+    if notes == item.notes {
+        return Ok(text.into());
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let starts: Vec<_> = map.items().map(|i| (i.line, i.depth)).collect();
+    let end = block_end(&lines, &starts, item.line, None);
+    let raw: Vec<&str> = text.split_inclusive('\n').collect();
+    let eol = if raw[item.line].ends_with("\r\n") { "\r\n" } else { "\n" };
+    let own = lines[item.line];
+    let indent = format!("{}  ", &own[..own.len() - own.trim_start().len()]);
+
+    let mut new = raw[..=item.line].concat();
+    if !notes.is_empty() && !new.ends_with('\n') {
+        new.push_str(eol);
+    }
+    for l in notes.lines() {
+        if !l.is_empty() {
+            new.push_str(&indent);
+            new.push_str(l);
+        }
+        new.push_str(eol);
+    }
+    new.push_str(&raw[end..].concat());
+    // Checkboxes would become items, and an open code block would swallow the items after it.
+    let after = Roadmap::parse(&new);
+    let same = |a: &Item, b: &Item| (&a.id, &a.title, a.depth) == (&b.id, &b.title, b.depth);
+    if after.items().count() != map.items().count()
+        || !after.items().zip(map.items()).all(|(a, b)| same(a, b))
+        || find(&after, id)?.notes != notes
+    {
+        bail!("the description cannot contain checkboxes or an unfinished code block");
+    }
+    Ok(new)
+}
+
+/// Delete an item with its text and the items nested below it. Their ids are kept in a comment at the end of
+/// the file, because commits and progress entries may still refer to them.
+pub fn delete_item(text: &str, id: &str) -> Result<String> {
+    let map = Roadmap::parse(text);
+    let item = find(&map, id)?;
+    let lines: Vec<&str> = text.lines().collect();
+    let starts: Vec<_> = map.items().map(|i| (i.line, i.depth)).collect();
+    let end = block_end(&lines, &starts, item.line, Some(item.depth));
+    let gone = map.items().filter(|i| (item.line..end).contains(&i.line)).filter_map(|i| i.id.clone());
+    let mut ids: Vec<String> = map.deleted.iter().cloned().chain(gone).collect();
+    ids.sort_by_key(|id| id[1..].parse::<usize>().unwrap_or(usize::MAX));
+    ids.dedup();
+    let note = format!("<!-- Deleted items, never reuse their ids: {} -->", ids.join(", "));
+
+    let (mut out, mut noted) = (String::new(), false);
+    for (n, raw) in text.split_inclusive('\n').enumerate() {
+        let line = raw.trim_end_matches(['\n', '\r']);
+        if (item.line..end).contains(&n) {
+            continue;
+        }
+        if !map.deleted.is_empty() && DELETED.is_match(line) {
+            if !std::mem::replace(&mut noted, true) {
+                out.push_str(&note);
+                out.push_str(&raw[line.len()..]);
+            }
+            continue;
+        }
+        out.push_str(raw);
+    }
+    if !noted {
+        out.truncate(out.trim_end().len());
+        out.push_str(&format!("\n\n{note}\n"));
+    }
+    Ok(out)
+}
+
+fn find<'a>(map: &'a Roadmap, id: &str) -> Result<&'a Item> {
+    map.items().find(|i| i.id.as_deref() == Some(id)).with_context(|| format!("{FILE} has no item {id}"))
 }
 
 pub fn link(text: &str, id: &str, hash: &str) -> Result<String> {
@@ -288,11 +403,7 @@ pub fn add_item(text: &str, milestone: usize, title: &str) -> Result<(String, St
     let text = match m.items.last() {
         Some(last) => {
             // After the notes of the last item.
-            let mut at = last.line;
-            while lines.get(at + 1).is_some_and(|l| l.starts_with([' ', '\t']) && !l.trim().is_empty()) {
-                at += 1;
-            }
-            insert_after(text, at, &new)
+            insert_after(text, block_end(&lines, &[], last.line, None) - 1, &new)
         }
         None => insert_after(text, m.line, &format!("\n{new}")),
     };
@@ -438,6 +549,38 @@ mod tests {
     }
 
     #[test]
+    fn edits_notes() {
+        assert_eq!(set_notes(T, "R1", "a note").unwrap(), T);
+        let new = set_notes(T, "R1", "  one\n\n    - two\n").unwrap();
+        assert_eq!(new, T.replace("  a note\n", "  one\n\n    - two\n"));
+        assert_eq!(Roadmap::parse(&new).milestones[0].items[0].notes, "one\n\n  - two");
+        assert_eq!(set_notes(T, "R1", "").unwrap(), T.replace("  a note\n", ""));
+        // The nested item and the code block below R2 are not its text.
+        let new = set_notes(T, "R2", "x\n```\n- [ ] code\n```").unwrap();
+        assert!(new.contains("(fast)  \n  x\n  ```\n  - [ ] code\n  ```\n  - [ ] plain\n\n```"), "{new}");
+        for bad in ["- [ ] item", "```\nopen"] {
+            assert!(set_notes(T, "R1", bad).is_err(), "{bad}");
+        }
+        assert_eq!(set_notes("- [ ] R1: a", "R1", "b").unwrap(), "- [ ] R1: a\n  b\n");
+    }
+
+    #[test]
+    fn deletes_and_never_reuses_ids() {
+        let new = delete_item(T, "R2").unwrap();
+        let gone = "- [~] R2: Build (fast)  \n  - [ ] plain\n";
+        let end = "\n\n<!-- Deleted items, never reuse their ids: R2 -->\n";
+        assert_eq!(new, T.replace(gone, "") + end);
+        assert_eq!(add_item(&new, 0, "x").unwrap().1, "R3");
+        let new = delete_item(&new, "R1").unwrap();
+        assert!(!new.contains("a note") && new.ends_with("ids: R1, R2 -->\n"), "{new}");
+        assert_eq!(new.matches("<!--").count(), 1);
+        assert!(delete_item(T, "R9").is_err());
+        // Siblings with the same indentation stay.
+        let nested = "- [ ] R1: a\n  - [ ] R2: b\n    text\n  - [ ] R3: c\n";
+        assert!(delete_item(nested, "R2").unwrap().starts_with("- [ ] R1: a\n  - [ ] R3: c\n\n<!--"));
+    }
+
+    #[test]
     fn milestones_by_name() {
         for (name, at) in [(None, 0), (Some("M2"), 1), (Some("later"), 1), (Some("m1: first"), 0)] {
             assert_eq!(find_milestone(T, name).unwrap(), at, "{name:?}");
@@ -467,6 +610,8 @@ mod tests {
         let (t, id) = add_item(T, 0, " New\n thing ").unwrap();
         assert_eq!(id, "R3");
         assert!(t.contains("  - [ ] plain\n- [ ] R3: New thing\n\n```"), "{t}");
+        let (t, _) = add_item("- [ ] R1: a\n  b\n\n  c\n\nend", 0, "x").unwrap();
+        assert_eq!(t, "- [ ] R1: a\n  b\n\n  c\n- [ ] R2: x\n\nend");
         let (t, _) = add_item(T, 1, "x").unwrap();
         assert!(t.contains("## M2: Later\n\n- [ ] R3: x\nend"), "{t}");
         assert!(add_milestone(T, "Z", Some("2027-02-30")).is_err());

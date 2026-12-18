@@ -612,7 +612,8 @@ fn roadmap_implement(s: S, project: String, ids: Vec<String>) -> Res<String> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Edit {
-    Set { id: String, state: Option<ItemState>, title: Option<String> },
+    Set { id: String, state: Option<ItemState>, title: Option<String>, notes: Option<String> },
+    Delete { id: String },
     Link { id: String, commit: String },
     Unlink { id: String, commit: String },
     AddItem { milestone: usize, title: String },
@@ -624,7 +625,14 @@ enum Edit {
 fn roadmap_edit(s: S, project: String, edit: Edit) -> Res<roadmap::View> {
     let root = s.root(&project)?;
     roadmap::update(&root, |t| match &edit {
-        Edit::Set { id, state, title } => roadmap::set_item(t, id, *state, title.as_deref()),
+        Edit::Set { id, state, title, notes } => {
+            let t = roadmap::set_item(t, id, *state, title.as_deref())?;
+            match notes {
+                Some(n) => roadmap::set_notes(&t, id, n),
+                None => Ok(t),
+            }
+        }
+        Edit::Delete { id } => roadmap::delete_item(t, id),
         Edit::Link { id, commit } => roadmap::link(t, id, &git::short(&root, commit)?),
         Edit::Unlink { id, commit } => roadmap::unlink(t, id, commit),
         Edit::AddItem { milestone, title } => Ok(roadmap::add_item(t, *milestone, title)?.0),

@@ -69,6 +69,17 @@ main(async () => {
   await call("run_stop", { id: worker.id });
   await until("item is free again", () => document.querySelector('[aria-label="Select R3"]:not(:disabled)'));
   await log("roadmap item added, started and sent to an agent");
+  await click("Edit R3");
+  await fill("Title", "Better title");
+  await fill("Description", "Line one\n\n- point");
+  await click("Save");
+  await until("edited item", async () => (({ title, notes }) => title === "Better title" && notes === "Line one\n\n- point")(await state("R3")));
+  await until("edit dialog closed", () => !document.querySelector("dialog[open]"));
+  await click("Delete R3");
+  await has("Delete R3?");
+  await click("Delete");
+  await until("item deleted", async () => !(await state("R3")));
+  await log("roadmap item edited and deleted");
 
   await click("Tests", "[role=tab]");
   await has("50.0%");

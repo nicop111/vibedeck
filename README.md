@@ -19,8 +19,8 @@ server and no telemetry.
 - **Builds:** buttons for the recipes in the `justfile`, with logs and history
 - **Tests:** results, coverage over time and the lines that no test reaches
 - **Releases:** version tags, release notes, signing, GitHub releases and deploy targets
-- **Roadmap and progress:** milestones linked to commits, and a gallery of screenshots. Select items and
-  let an agent implement them. The roadmap shows which agent works on what
+- **Roadmap and progress:** milestones linked to commits, and a gallery of screenshots. Edit, delete or
+  select items and let an agent implement them. The roadmap shows which agent works on what
 - **Secrets:** git hooks and a scan of the whole history for secrets, email addresses and home paths.
   An agent can remove findings from all commits, which stay otherwise unchanged
 - **Disk usage:** what takes up space, and safe cleaning of build artifacts

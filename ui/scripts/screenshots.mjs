@@ -51,6 +51,12 @@ async function tour(scheme) {
   await nav("weather-station");
   await page.getByRole("button", { name: /R5 Show/ }).click();
   await shot("roadmap");
+  await page.getByRole("button", { name: "Edit R5" }).click();
+  await shot("roadmap-edit");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Delete R6" }).click();
+  await shot("roadmap-delete");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Select unfinished" }).click();
   await page.getByText("2 items selected").waitFor();
   await shot("roadmap-select");
