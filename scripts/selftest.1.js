@@ -97,7 +97,7 @@ main(async () => {
   for (const id of ["R1", "R2"])
     (await until(`choice ${id}`, () => [...document.querySelectorAll("dialog[open] label.check")].find((l) => l.innerText.includes(id)))).querySelector("input").click();
   await click("Add");
-  const entry = await until("combined entry", async () => (await call("progress_list", { project })).find((e) => e.title === "Two things"));
+  const entry = await until("combined entry", async () => (await call("history_list", { project })).find((e) => e.title === "Two things"));
   if ([...entry.items].sort().join() !== "R1,R2" || entry.commits.length !== 1 || !/ \d\d:\d\d$/.test(entry.date)) throw new Error(`wrong entry: ${JSON.stringify(entry)}`);
   await log("history entry for two items");
   await click("Git history");

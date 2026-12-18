@@ -68,8 +68,8 @@
       </select>
     </label>
     <label class="field">
-      <span>How agents document progress</span>
-      <select bind:value={config.progress.method}>
+      <span>How agents document the history</span>
+      <select bind:value={config.history.method}>
         <option value="both">Screenshots and text</option><option value="screenshots">Screenshots</option><option
           value="notes"
         >
@@ -145,8 +145,8 @@
       <label class="field">
         <span>Other screenshot folders to show</span><input
           class="mono"
-          value={config.progress.extra.join(", ")}
-          onchange={(e) => (config.progress.extra = words(e.currentTarget.value))}
+          value={config.history.extra.join(", ")}
+          onchange={(e) => (config.history.extra = words(e.currentTarget.value))}
         />
       </label>
     </div>

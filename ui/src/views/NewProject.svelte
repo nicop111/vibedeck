@@ -12,7 +12,7 @@
     versioning: { scheme: "date-hash" },
     signing: { method: "none", key: "", alias: "" },
     github: { enabled: false, visibility: "private" },
-    progress: { method: "both", path: "docs/progress", extra: [] },
+    history: { method: "both", path: "docs/history", extra: [] },
     artifacts: { paths: [], outputs: [] },
     secrets: { allow: [] },
     coverage: { reports: [] },

@@ -24,7 +24,7 @@
 
   $effect(() => {
     void app.version;
-    void app.try(call<Entry[]>("progress_list", { project })).then((e) => e && (entries = e));
+    void app.try(call<Entry[]>("history_list", { project })).then((e) => e && (entries = e));
     void call<Roadmap>("roadmap_view", { project })
       .then((r) => (map = r))
       .catch(() => {});
@@ -46,7 +46,7 @@
   const mark = (p: string) => (marked = marked.includes(p) ? marked.filter((m) => m !== p) : [...marked, p].slice(-2));
   async function save() {
     const r = await app.try(
-      call<string>("progress_add", {
+      call<string>("history_add", {
         project,
         title: draft!.title,
         text: draft!.text,
@@ -106,7 +106,7 @@
     <div class="panel empty">
       <h2>No entries yet</h2>
       <p>
-        Agents add entries with <code>vibedeck progress add</code>. Folders with existing screenshots can be added in
+        Agents add entries with <code>vibedeck history add</code>. Folders with existing screenshots can be added in
         Setup.
       </p>
     </div>

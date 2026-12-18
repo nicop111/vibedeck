@@ -216,26 +216,26 @@ fn style(cfg: &Config) -> String {
 
 fn agents_section(cfg: &Config) -> String {
     let section = AGENTS_SECTION.replace("{{style}}", &style(cfg)).replace("{{roadmap}}", roadmap::RULE.trim_end());
-    let what = match cfg.progress.method.as_str() {
+    let what = match cfg.history.method.as_str() {
         "screenshots" => "with screenshots of the visible result (light and dark if both exist)",
         "notes" => "with a short text: what changed and why",
         "both" => "with a short text and screenshots of the visible result",
         _ => {
-            return section.replace("{{progress}}\n", "");
+            return section.replace("{{history}}\n", "");
         }
     };
-    let image = if cfg.progress.method == "notes" { "" } else { " --image shot.png" };
+    let image = if cfg.history.method == "notes" { "" } else { " --image shot.png" };
     section.replace(
-        "{{progress}}",
+        "{{history}}",
         &format!(
-            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Date: 2027-01-31 14:05` (local time),\n  `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`).\n  Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`\n  (`--item R1 --item R2`, linked commits are added).\n  Keep personal data out of screenshots.",
-            cfg.progress.path
+            "- **Document history:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<HHMM>-<short-title>/entry.md` with a `# Title`, the lines `Date: 2027-01-31 14:05` (local time),\n  `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck history add \"Title\" --item R1 --text \"…\"{image}`).\n  Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`\n  (`--item R1 --item R2`, linked commits are added).\n  Keep personal data out of screenshots.",
+            cfg.history.path
         ),
     )
 }
 
 /// Rules that describe the files vibedeck reads. Others, like the code style, belong to the project.
-const OWN_RULES: [&str; 5] = ["Roadmap", "Commit often", "Link commits", "Rewriting history", "Document progress"];
+const OWN_RULES: [&str; 5] = ["Roadmap", "Commit often", "Link commits", "Rewriting history", "Document history"];
 
 /// List items with the name of their rule and the indented lines below, and all text between them.
 fn rules(section: &str) -> Vec<(Option<&str>, String)> {
@@ -260,7 +260,7 @@ fn update_section(agents: &str, cfg: &Config) -> String {
     let agents = &agents.replacen(roadmap::OLD_HEADING, SECTION_HEADING, 1);
     let Some((before, section)) = agents.split_once(SECTION_HEADING) else { return joined(agents, &new) };
     let (section, after) = section.split_at(section.find("\n## ").map_or(section.len(), |i| i + 1));
-    let mut section = section.to_string();
+    let mut section = section.replace("- **Document progress:**", "- **Document history:**");
     if !section.ends_with('\n') {
         section.push('\n');
     }
@@ -270,7 +270,7 @@ fn update_section(agents: &str, cfg: &Config) -> String {
         section = format!("\n\n{intro}\n\n{}", section.trim_start_matches('\n'));
     }
     let mut old = rules(&section);
-    // For example the progress rule of a project that stopped to document its progress.
+    // For example the rule for the history in a project that stopped to document it.
     let current: Vec<_> = rules(new).into_iter().filter_map(|(n, _)| n.map(String::from)).collect();
     old.retain(|(n, _)| n.is_none_or(|n| !OWN_RULES.contains(&n) || current.iter().any(|c| c == n)));
     let mut at = old.iter().position(|(name, _)| name.is_some()).unwrap_or(old.len());
@@ -434,7 +434,7 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
         d.add(
             "AGENTS.md",
             joined(&agents, &agents_section(&cfg)),
-            "Adds how agents use the roadmap and progress log",
+            "Adds how agents use the roadmap and history",
             false,
         );
     } else if !roadmap::has_rule(&agents) {
@@ -553,7 +553,7 @@ fn detect_config(root: &Path, found: &[Found], recipes: &[just::Recipe]) -> Conf
     cfg.versioning.scheme =
         if dated || root.join("scripts/version.sh").is_file() { "date-hash" } else { "semver" }.into();
     cfg.github.enabled = git::git(root, &["remote", "get-url", "origin"]).is_ok_and(|r| r.contains("github.com"));
-    cfg.progress.extra = ["screenshots", ".screenshots", "docs/screenshots"]
+    cfg.history.extra = ["screenshots", ".screenshots", "docs/screenshots"]
         .iter()
         .filter(|d| root.join(d).is_dir())
         .map(|d| d.to_string())
@@ -571,7 +571,7 @@ fn detect_config(root: &Path, found: &[Found], recipes: &[just::Recipe]) -> Conf
             };
         }
     }
-    cfg
+    cfg.with_old_folder(root)
 }
 
 /// Write the accepted files. Each is recomputed and must still match what was shown.

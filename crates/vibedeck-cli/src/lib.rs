@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use vibedeck_core::roadmap::{self, Roadmap, State};
-use vibedeck_core::{db, git, hashes, progress, project, rewrite, secrets};
+use vibedeck_core::{db, git, hashes, history, project, rewrite, secrets};
 
 #[derive(Parser)]
 #[command(name = "vibedeck", version, about = "Manage agent-driven projects. Without a command, the app opens.")]
@@ -77,15 +77,16 @@ enum Command {
     },
     /// Check that the project follows the standard structure
     Check,
-    /// Progress log
-    Progress {
+    /// Entries with text and screenshots about finished work
+    #[command(alias = "progress")]
+    History {
         #[command(subcommand)]
-        command: ProgressCommand,
+        command: HistoryCommand,
     },
 }
 
 #[derive(Subcommand)]
-enum ProgressCommand {
+enum HistoryCommand {
     /// Add an entry, with images copied into it
     Add {
         title: String,
@@ -296,12 +297,12 @@ fn run(command: Command) -> Result<i32> {
             }
             return Ok(i32::from(checks.iter().any(|c| !c.ok)));
         }
-        Command::Progress { command: ProgressCommand::Add { title, text, items, commits, images } } => {
-            let new = progress::New { title: &title, text: &text, items: &items, commits: &commits, images: &images };
-            println!("{}", progress::add(&root, &new)?);
+        Command::History { command: HistoryCommand::Add { title, text, items, commits, images } } => {
+            let new = history::New { title: &title, text: &text, items: &items, commits: &commits, images: &images };
+            println!("{}", history::add(&root, &new)?);
         }
-        Command::Progress { command: ProgressCommand::List } => {
-            for e in progress::list(&root) {
+        Command::History { command: HistoryCommand::List } => {
+            for e in history::list(&root) {
                 println!("{:<16}  {}  ({} images)", e.date, e.title, e.images.len());
             }
         }

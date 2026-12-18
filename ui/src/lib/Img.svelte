@@ -20,7 +20,7 @@
         o.disconnect();
         if (!cache.has(key)) {
           if (cache.size > 80) cache.delete(cache.keys().next().value!);
-          cache.set(key, call<string>("progress_image", { project, path }));
+          cache.set(key, call<string>("history_image", { project, path }));
         }
         try {
           src = await cache.get(key)!;

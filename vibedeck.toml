@@ -13,9 +13,9 @@ scheme = "semver"
 enabled = true
 visibility = "public"
 
-[progress]
+[history]
 method = "both"
-path = "docs/progress"
+path = "docs/history"
 
 [artifacts]
 paths = ["target", "ui/dist", "ui/.screenshots"]

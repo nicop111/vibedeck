@@ -65,7 +65,7 @@ anywhere else follow the same rules. The `vibedeck` command only saves them some
 | `justfile` | `setup build release run test coverage format lint clean version secrets` |
 | `AGENTS.md` | Shared knowledge for all agents. `CLAUDE.md` points to it |
 | `ROADMAP.md` | Milestones and items with commit hashes |
-| `docs/progress/` | Entries of the history, with text and screenshots |
+| `docs/history/` | Entries of the history, with text and screenshots |
 | `.githooks/`, `.gitleaks.toml` | Before each commit: format the code, then check for secrets |
 | `.notes/` | Your private notes and attachments, not in git |
 
@@ -100,7 +100,7 @@ automatically; others go into `vibedeck.toml`:
 Agents and git hooks use the same program:
 
     vibedeck link R1                       link the last commit to a roadmap item
-    vibedeck progress add "Title" --item R1 --image shot.png     (repeat --item to combine items)
+    vibedeck history add "Title" --item R1 --image shot.png     (repeat --item to combine items)
     vibedeck scan                          scan the whole history
     vibedeck check                         compare the project with the standard structure
 

@@ -15,7 +15,7 @@ not installed, do the same by hand.
   their old hashes, in files and in commit messages, and keep the commits otherwise as unchanged as possible. The
   `post-rewrite` hook updates the files after an amend or rebase if vibedeck is installed. Check the messages
   yourself. To remove findings of `vibedeck scan` from all commits, use `vibedeck rewrite`, which updates everything.
-{{progress}}
+{{history}}
 - **Secrets:** never commit secrets, personal email addresses or home directory paths. The git hooks
   check this (`just setup` enables them). Do not bypass them with `--no-verify`.
 - **Private notes:** `.notes/` belongs to the user and is ignored by git. Read files there only when the

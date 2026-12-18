@@ -29,8 +29,10 @@ pub const OLD_HEADING: &str = "## Working with vibedeck";
 /// Add a marker for each new rule, otherwise older projects are not offered it.
 pub fn has_rule(agents: &str) -> bool {
     ["vibedeck start", "- **Commit often:**", "- **Rewriting history:**"].iter().all(|m| agents.contains(m))
-        // Only projects that document their progress have this rule.
-        && (!agents.contains("- **Document progress:**") || ["`Date: ", "`Roadmap: R1, R2`"].iter().all(|m| agents.contains(m)))
+        // The old name of the rule below.
+        && !agents.contains("- **Document progress:**")
+        // Only projects that document their history have this rule.
+        && (!agents.contains("- **Document history:**") || ["`Date: ", "-<HHMM>-", "`Roadmap: R1, R2`"].iter().all(|m| agents.contains(m)))
         && !agents.contains(OLD_HEADING)
 }
 
@@ -286,7 +288,7 @@ pub fn set_notes(text: &str, id: &str, notes: &str) -> Result<String> {
 }
 
 /// Delete an item with its text and the items nested below it. Their ids are kept in a comment at the end of
-/// the file, because commits and progress entries may still refer to them.
+/// the file, because commits and history entries may still refer to them.
 pub fn delete_item(text: &str, id: &str) -> Result<String> {
     let map = Roadmap::parse(text);
     let item = find(&map, id)?;

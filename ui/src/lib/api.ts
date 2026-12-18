@@ -200,7 +200,7 @@ export interface Config {
   versioning: { scheme: string };
   signing: { method: string; key: string; alias: string };
   github: { enabled: boolean; visibility: string };
-  progress: { method: string; path: string; extra: string[] };
+  history: { method: string; path: string; extra: string[] };
   artifacts: { paths: string[]; outputs: string[] };
   secrets: { allow: string[] };
   coverage: { reports: string[] };

@@ -1,4 +1,4 @@
-//! Progress entries (`docs/progress/<date>-<slug>/entry.md` plus images) and other screenshots.
+//! History entries (`docs/history/<date>-<time>-<slug>/entry.md` plus images) and other screenshots.
 
 use std::path::Path;
 
@@ -54,6 +54,20 @@ fn leading_date(name: &str) -> Option<String> {
     d.parse::<jiff::civil::Date>().ok().map(|_| d.to_string())
 }
 
+/// Split a folder name like `2027-01-31-1405-title` into the date, with the time if there is one, and the title.
+fn split_name(name: &str) -> Option<(String, &str)> {
+    let day = leading_date(name)?;
+    let rest = name[10..].trim_start_matches('-');
+    let (clock, title) = rest.split_once('-').unwrap_or((rest, ""));
+    if clock.len() == 4
+        && clock.bytes().all(|b| b.is_ascii_digit())
+        && let Some(t) = time(&format!("{day} {}:{}", &clock[..2], &clock[2..]))
+    {
+        return Some((t, title));
+    }
+    Some((day, rest))
+}
+
 fn images_in(root: &Path, dir: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
@@ -70,7 +84,7 @@ fn images_in(root: &Path, dir: &Path) -> Vec<String> {
 pub fn list(root: &Path) -> Vec<Entry> {
     let cfg = Config::load_or_default(root);
     let mut out = vec![];
-    if let Ok(dir) = cmd::inside(root, &cfg.progress.path) {
+    if let Ok(dir) = cmd::inside(root, &cfg.history.path) {
         for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             if !e.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
@@ -80,7 +94,7 @@ pub fn list(root: &Path) -> Vec<Entry> {
             out.push(parse(root, &e.path(), &name, &md));
         }
     }
-    for extra in &cfg.progress.extra {
+    for extra in &cfg.history.extra {
         if let Ok(dir) = cmd::inside(root, extra) {
             collect_images(root, &dir, 0, &mut out);
         }
@@ -90,8 +104,7 @@ pub fn list(root: &Path) -> Vec<Entry> {
 }
 
 fn parse(root: &Path, dir: &Path, name: &str, md: &str) -> Entry {
-    let date = leading_date(name).unwrap_or_else(|| modified_date(dir));
-    let slug = if leading_date(name).is_some() { name[10..].trim_start_matches('-') } else { name };
+    let (date, slug) = split_name(name).unwrap_or_else(|| (modified_date(dir), name));
     let mut e = Entry {
         date,
         title: slug.replace('-', " "),
@@ -212,7 +225,7 @@ pub fn add(root: &Path, new: &New) -> Result<String> {
     }
     let cfg = Config::load_or_default(root);
     let now = jiff::ZonedDateTime::now().strftime(TIME).to_string();
-    let base = format!("{}/{}-{slug}", cfg.progress.path.trim_end_matches('/'), &now[..10]);
+    let base = format!("{}/{}-{slug}", cfg.history.path.trim_end_matches('/'), now.replace(' ', "-").replace(':', ""));
     let dir_rel = (1..)
         .map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") })
         .find(|d| !root.join(d).exists())

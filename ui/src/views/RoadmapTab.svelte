@@ -22,7 +22,7 @@
     // Agents change the roadmap while they work.
     if (app.runsIn(project).length) void app.activity;
     void app.try(call<Roadmap>("roadmap_view", { project })).then((m) => m && (map = m));
-    void call<Entry[]>("progress_list", { project })
+    void call<Entry[]>("history_list", { project })
       .then((e) => (entries = e))
       .catch(() => {});
   });

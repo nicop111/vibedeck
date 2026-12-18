@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::cmd;
 
 pub const FILE: &str = "vibedeck.toml";
+const HISTORY: &str = "docs/history";
+/// Where the history was before. Projects that have only this folder keep it.
+const OLD_HISTORY: &str = "docs/progress";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -21,7 +24,9 @@ pub struct Config {
     pub versioning: Versioning,
     pub signing: Signing,
     pub github: Github,
-    pub progress: Progress,
+    /// Called `progress` before.
+    #[serde(alias = "progress")]
+    pub history: History,
     pub artifacts: Artifacts,
     pub secrets: Secrets,
     pub coverage: Coverage,
@@ -58,7 +63,7 @@ pub struct Github {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Progress {
+pub struct History {
     /// `screenshots`, `notes`, `both` or `none`
     pub method: String,
     pub path: String,
@@ -100,9 +105,9 @@ pub struct Target {
     pub url: String,
 }
 
-impl Default for Progress {
+impl Default for History {
     fn default() -> Self {
-        Self { method: "both".into(), path: "docs/progress".into(), extra: vec![] }
+        Self { method: "both".into(), path: HISTORY.into(), extra: vec![] }
     }
 }
 
@@ -117,7 +122,7 @@ impl Default for Config {
             versioning: Versioning { scheme: "none".into() },
             signing: Signing { method: "none".into(), ..Default::default() },
             github: Github { enabled: false, visibility: "private".into() },
-            progress: Progress::default(),
+            history: History::default(),
             artifacts: Artifacts::default(),
             secrets: Secrets::default(),
             coverage: Coverage::default(),
@@ -133,14 +138,25 @@ impl Config {
     /// `None` when the project has no vibedeck.toml.
     pub fn load(root: &Path) -> Result<Option<Self>> {
         match std::fs::read_to_string(root.join(FILE)) {
-            Ok(s) => Ok(Some(toml::from_str(&s).with_context(|| format!("{FILE} is not valid"))?)),
+            Ok(s) => {
+                let cfg: Self = toml::from_str(&s).with_context(|| format!("{FILE} is not valid"))?;
+                Ok(Some(cfg.with_old_folder(root)))
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
         }
     }
 
     pub fn load_or_default(root: &Path) -> Self {
-        Self::load(root).ok().flatten().unwrap_or_default()
+        Self::load(root).ok().flatten().unwrap_or_else(|| Self::default().with_old_folder(root))
+    }
+
+    /// Use the old folder of the history if the project has only that one.
+    pub fn with_old_folder(mut self, root: &Path) -> Self {
+        if self.history.path == HISTORY && !root.join(HISTORY).exists() && root.join(OLD_HISTORY).is_dir() {
+            self.history.path = OLD_HISTORY.into();
+        }
+        self
     }
 
     pub fn to_toml(&self) -> Result<String> {
@@ -156,6 +172,10 @@ impl Config {
                 let mut doc: toml_edit::DocumentMut =
                     old.parse().with_context(|| format!("{FILE} is not valid, fix it by hand first"))?;
                 let new: toml_edit::DocumentMut = new.parse()?;
+                // The old name of the section. Both at once would not be valid.
+                if let Some(old) = doc.remove("progress") {
+                    doc.insert("history", old);
+                }
                 merge(doc.as_table_mut(), new.as_table());
                 // Removed recipe mappings have to disappear as well.
                 if let Some(t) = doc.get_mut("recipes").and_then(|i| i.as_table_mut()) {
@@ -215,5 +235,27 @@ mod tests {
         assert!(s.contains("name = \"z\" # why") && s.contains("mine = 1"), "{s}");
         assert!(!s.contains("clean"), "{s}");
         assert_eq!(Config::load(d.path()).unwrap().unwrap(), c);
+    }
+
+    #[test]
+    fn the_old_name_of_the_history_still_works() {
+        let d = tempfile::tempdir().unwrap();
+        let path = |c: Config| c.history.path;
+        assert_eq!(path(Config::load_or_default(d.path())), HISTORY);
+        std::fs::create_dir_all(d.path().join(OLD_HISTORY)).unwrap();
+        assert_eq!(path(Config::load_or_default(d.path())), OLD_HISTORY);
+        let file = d.path().join(FILE);
+        std::fs::write(&file, "name = \"a\"\n\n# mine\n[progress]\nmethod = \"notes\" # why\n\n[secrets]\n").unwrap();
+        let c = Config::load(d.path()).unwrap().unwrap();
+        assert_eq!((c.history.method.as_str(), c.history.path.as_str()), ("notes", OLD_HISTORY));
+        c.save(d.path()).unwrap();
+        let s = std::fs::read_to_string(&file).unwrap();
+        assert!(s.contains("# mine\n[history]\nmethod = \"notes\" # why\n") && !s.contains("[progress]"), "{s}");
+        assert_eq!(Config::load(d.path()).unwrap().unwrap(), c);
+        // Without settings, a folder with the new name wins. Settings that name a folder are followed.
+        std::fs::create_dir_all(d.path().join(HISTORY)).unwrap();
+        assert_eq!(path(Config::load(d.path()).unwrap().unwrap()), OLD_HISTORY);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(path(Config::load_or_default(d.path())), HISTORY);
     }
 }

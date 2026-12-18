@@ -52,15 +52,17 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
 - 2026-12-18: Rules per repository are the list under `## Instructions` in AGENTS.md. `instructions.rs` edits single
   list items and reads the file again each time, because agents may edit it too.
 - 2026-12-18: Deleting a roadmap item leaves its id in a comment at the end of `ROADMAP.md`, because ids are never
-  reused and commits or progress entries may still name it. `next_id` and agents that edit by hand both see it.
-- 2026-12-18: A progress entry names any number of items and commits in its `Roadmap:` and `Commit:` lines. New entries
+  reused and commits or history entries may still name it. `next_id` and agents that edit by hand both see it.
+- 2026-12-18: A history entry names any number of items and commits in its `Roadmap:` and `Commit:` lines. New entries
   get the commits linked to their items, and the last commit only if there are none.
 - 2026-12-18: Removing a project takes it off the list and stops what runs in it. Its runs stay in the database but are
   hidden, so that importing it again brings them back.
-- 2026-12-18: The app calls the progress entries "History". The folder `docs/progress/`, the `[progress]` settings and
-  `vibedeck progress` keep their name, because existing projects and their rules for agents use them.
-- 2026-12-18: The time of a progress entry is its `Date:` line, because the folder name only has the day. Entries
-  without the line still work and come after the timed ones of their day.
+- 2026-12-18: The history was called progress before. `config.rs` still reads `[progress]` and keeps using an existing
+  `docs/progress/`, and `vibedeck progress` still works, because other projects have them. Saving the settings renames
+  the section, and the setup page offers the new rule. vibedeck never moves a project's folder by itself.
+- 2026-12-18: The time of a history entry is in its folder name, so that folders sort by time, and in its `Date:` line,
+  which wins because digits in a name can be part of the title. Entries without a time still work and come after the
+  timed ones of their day.
 
 ## Working on this project
 
@@ -89,9 +91,9 @@ not installed, do the same by hand.
   their old hashes, in files and in commit messages, and keep the commits otherwise as unchanged as possible. The
   `post-rewrite` hook updates the files after an amend or rebase if vibedeck is installed. Check the messages
   yourself. To remove findings of `vibedeck scan` from all commits, use `vibedeck rewrite`, which updates everything.
-- **Document progress:** when an item is done, add an entry to `docs/progress/` with a short text and screenshots of the visible result:
-  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Date: 2027-01-31 14:05` (local time),
-  `Roadmap: R1` and `Commit: abc1234`, the text and the images from the same folder (`vibedeck progress add "Title" --item R1 --text "…" --image shot.png`).
+- **Document history:** when an item is done, add an entry to `docs/history/` with a short text and screenshots of the visible result:
+  `<YYYY-MM-DD>-<HHMM>-<short-title>/entry.md` with a `# Title`, the lines `Date: 2027-01-31 14:05` (local time),
+  `Roadmap: R1` and `Commit: abc1234`, the text and the images from the same folder (`vibedeck history add "Title" --item R1 --text "…" --image shot.png`).
   Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`
   (`--item R1 --item R2`, linked commits are added).
   Keep personal data out of screenshots.

@@ -10,7 +10,7 @@ use vibedeck_core::db::{Db, Preset, Run, data_dir};
 use vibedeck_core::roadmap::State as ItemState;
 use vibedeck_core::term::{Event, Start, Terminals};
 use vibedeck_core::{
-    agents, cmd, config::Config, coverage, disk, git, instructions, just, migrate, notes, progress, project, release,
+    agents, cmd, config::Config, coverage, disk, git, history, instructions, just, migrate, notes, project, release,
     roadmap, scaffold, secrets,
 };
 
@@ -606,7 +606,7 @@ fn secrets_fix(findings: Vec<secrets::Finding>) -> String {
     secrets::fix_prompt(&findings)
 }
 
-// ── Roadmap, progress, notes ─────────────────────────────────────────────────
+// ── Roadmap, history, notes ─────────────────────────────────────────────────
 
 #[tauri::command(async)]
 fn roadmap_view(s: S, project: String) -> Res<roadmap::View> {
@@ -681,12 +681,12 @@ fn migration(s: S, project: String) -> Res<migrate::Migration> {
 }
 
 #[tauri::command(async)]
-fn progress_list(s: S, project: String) -> Res<Vec<progress::Entry>> {
-    Ok(progress::list(&s.root(&project)?))
+fn history_list(s: S, project: String) -> Res<Vec<history::Entry>> {
+    Ok(history::list(&s.root(&project)?))
 }
 
 #[tauri::command(async)]
-fn progress_add(
+fn history_add(
     s: S,
     project: String,
     title: String,
@@ -695,8 +695,8 @@ fn progress_add(
     commits: Vec<String>,
     images: Vec<PathBuf>,
 ) -> Res<String> {
-    let new = progress::New { title: &title, text: &text, items: &items, commits: &commits, images: &images };
-    Ok(progress::add(&s.root(&project)?, &new)?)
+    let new = history::New { title: &title, text: &text, items: &items, commits: &commits, images: &images };
+    Ok(history::add(&s.root(&project)?, &new)?)
 }
 
 /// The newest commits of the current branch.
@@ -711,8 +711,8 @@ fn git_commit(s: S, project: String, hash: String) -> Res<git::Details> {
 }
 
 #[tauri::command(async)]
-fn progress_image(s: S, project: String, path: String) -> Res<String> {
-    Ok(progress::image(&s.root(&project)?, &path)?)
+fn history_image(s: S, project: String, path: String) -> Res<String> {
+    Ok(history::image(&s.root(&project)?, &path)?)
 }
 
 #[tauri::command(async)]
@@ -943,9 +943,9 @@ pub fn run() {
             instructions,
             instruction_edit,
             instructions_save,
-            progress_list,
-            progress_add,
-            progress_image,
+            history_list,
+            history_add,
+            history_image,
             git_history,
             git_commit,
             note_list,

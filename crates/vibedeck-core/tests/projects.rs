@@ -2,7 +2,7 @@ mod common;
 use common::*;
 use std::collections::BTreeMap;
 use vibedeck_core::{
-    agents, config::Config, coverage, disk, git::git, instructions, just, migrate, notes, progress, release, roadmap,
+    agents, config::Config, coverage, disk, git::git, history, instructions, just, migrate, notes, release, roadmap,
     scaffold,
 };
 
@@ -176,7 +176,7 @@ fn clean_deletes_only_artifacts() {
 }
 
 #[test]
-fn roadmap_view_notes_progress_and_version() {
+fn roadmap_view_notes_history_and_version() {
     let r = Repo::new();
     r.write("ROADMAP.md", "## M1: A\n- [ ] R1: x\n");
     let a = r.commit("first");
@@ -206,35 +206,39 @@ fn roadmap_view_notes_progress_and_version() {
 
     let img = r.root.join("shot a.png");
     std::fs::write(&img, "png").unwrap();
-    let n = progress::New {
+    let n = history::New {
         title: "Did: it!",
         text: "words",
         items: &["R1".into()],
         commits: &[],
         images: &[img.clone(), img],
     };
-    let dir = progress::add(&r.root, &n).unwrap();
-    assert!(progress::add(&r.root, &n).unwrap().ends_with("-did-it-2"));
-    let e = progress::list(&r.root).into_iter().find(|e| e.dir == dir).unwrap();
+    let dir = history::add(&r.root, &n).unwrap();
+    let name = dir.strip_prefix("docs/history/").unwrap();
+    assert!(name.len() == "2027-01-31-1405-did-it".len() && name.ends_with("-did-it"), "{name}");
+    // In the next minute the name is free again.
+    let second = history::add(&r.root, &n).unwrap();
+    assert!(second != dir && (second.ends_with("-did-it-2") || second.ends_with("-did-it")), "{second}");
+    let e = history::list(&r.root).into_iter().find(|e| e.dir == dir).unwrap();
     assert_eq!((e.title.as_str(), e.text.as_str(), e.images.len()), ("Did: it!", "words", 2));
     // Only the linked commit that exists, not the last one.
     assert_eq!((e.items, e.commits), (vec!["R1".to_string()], vec![a[..7].to_string()]));
     roadmap::update(&r.root, |t| Ok(roadmap::add_item(t, 0, "y")?.0)).unwrap();
     let add = |items: &[&str], commits: &[&str]| {
         let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let n = progress::New { title: "Both", text: "", items: &own(items), commits: &own(commits), images: &[] };
-        progress::add(&r.root, &n).map(|dir| r.read(&format!("{dir}/entry.md")))
+        let n = history::New { title: "Both", text: "", items: &own(items), commits: &own(commits), images: &[] };
+        history::add(&r.root, &n).map(|dir| r.read(&format!("{dir}/entry.md")))
     };
     let (a, b) = (&a[..7], &b[..7]);
     let both = add(&["R1", "R2", "R1"], &["HEAD", a]).unwrap();
     assert!(both.starts_with("# Both\n\nDate: 2"), "{both}");
     assert!(both.ends_with(&format!("\nRoadmap: R1, R2\nCommit: {a}, {b}\n")), "{both}");
     assert!(add(&["R2"], &[]).unwrap().ends_with(&format!("\nRoadmap: R2\nCommit: {b}\n")));
-    let two = progress::list(&r.root).into_iter().find(|e| e.items.len() == 2).unwrap();
+    let two = history::list(&r.root).into_iter().find(|e| e.items.len() == 2).unwrap();
     assert_eq!((two.items.join(" "), two.commits.join(" ")), ("R1 R2".into(), format!("{a} {b}")));
     assert!(add(&["R9"], &[]).is_err() && add(&[], &["nope"]).is_err());
-    assert!(progress::image(&r.root, &e.images[0]).unwrap().starts_with("data:image/png"));
-    assert!(progress::image(&r.root, "ROADMAP.md").is_err());
+    assert!(history::image(&r.root, &e.images[0]).unwrap().starts_with("data:image/png"));
+    assert!(history::image(&r.root, "ROADMAP.md").is_err());
 
     let a = notes::attach_data(&r.root, "../my sketch.png", b"png").unwrap();
     let b2 = notes::attach_file(&r.root, &r.root.join("shot a.png")).unwrap();
@@ -255,7 +259,7 @@ fn roadmap_view_notes_progress_and_version() {
 }
 
 #[test]
-fn progress_is_sorted_by_time() {
+fn history_is_sorted_by_time() {
     let r = Repo::new();
     for (dir, date) in [
         ("2027-01-31-a", "Date: 2027-01-31 14:05\n"),
@@ -263,17 +267,29 @@ fn progress_is_sorted_by_time() {
         ("2027-01-31-c", ""),
         ("2027-01-31-d", "Date: soon\n"),
         ("2027-02-01-e", ""),
+        ("2027-02-01-0815-f", ""),
+        ("2027-02-01-9999-g", ""),
+        ("2027-02-01-0815-h", "Date: 2027-02-01 08:20\n"),
     ] {
-        r.write(&format!("docs/progress/{dir}/entry.md"), &format!("# T\n\n{date}\ntext\n"));
+        r.write(&format!("docs/history/{dir}/entry.md"), &format!("# T\n\n{date}\ntext\n"));
     }
-    let l = progress::list(&r.root);
+    let l = history::list(&r.root);
     let got: Vec<_> = l.iter().map(|e| (e.dir.rsplit('-').next().unwrap(), e.date.as_str())).collect();
     let day = "2027-01-31";
     assert_eq!(
         got,
-        [("e", "2027-02-01"), ("a", "2027-01-31 14:05"), ("b", "2027-01-31 09:30"), ("d", day), ("c", day)]
+        [
+            ("h", "2027-02-01 08:20"),
+            ("f", "2027-02-01 08:15"),
+            ("e", "2027-02-01"),
+            ("g", "2027-02-01"),
+            ("a", "2027-01-31 14:05"),
+            ("b", "2027-01-31 09:30"),
+            ("d", day),
+            ("c", day)
+        ]
     );
-    assert_eq!((l[1].text.as_str(), l[3].text.as_str()), ("text", "Date: soon\n\ntext"));
+    assert_eq!((l[4].text.as_str(), l[6].text.as_str()), ("text", "Date: soon\n\ntext"));
 }
 
 #[test]
@@ -442,16 +458,18 @@ fn old_rules_are_updated() {
     assert!(check());
     // Projects that have some of the rules get those that were added later.
     let before = new.replace("`Roadmap: R1, R2`", "both");
-    assert_eq!(update(&before).as_ref(), Some(&new), "the rule for progress entries changed");
+    assert_eq!(update(&before).as_ref(), Some(&new), "the rule for history entries changed");
     assert_eq!(update(&new.replace("`Date: 2027-01-31 14:05` (local time),", "")).as_ref(), Some(&new));
+    assert_eq!(update(&new.replace("**Document history:**", "**Document progress:**")).as_ref(), Some(&new));
+    assert_eq!(update(&new.replace("-<HHMM>-", "-")).as_ref(), Some(&new));
     for rule in ["Commit often", "Rewriting history"] {
         let start = new.find(&format!("- **{rule}:**")).unwrap();
         let end = start + new[start..].find("\n- **").unwrap() + 1;
         assert_eq!(update(&format!("{}{}", &new[..start], &new[end..])).as_ref(), Some(&new), "{rule}");
         assert!(!check());
     }
-    r.write("vibedeck.toml", "name = \"a\"\n[progress]\nmethod = \"none\"\n");
-    assert!(!update(&before).unwrap().contains("**Document progress:**"), "not documented any more");
+    r.write("vibedeck.toml", "name = \"a\"\n[history]\nmethod = \"none\"\n");
+    assert!(!update(&before).unwrap().contains("**Document history:**"), "not documented any more");
     r.write("vibedeck.toml", "name = \"a\"\n");
     for text in ["## Working with vibedeck", "## Working on this project", "# A"] {
         let new = update(text).unwrap();
@@ -487,7 +505,7 @@ fn migration_finds_existing_plans() {
         ]
     );
     assert!(m.prompt.contains("- `.agent/MEMORY.md` (knowledge for agents, not in git)"));
-    assert!(m.prompt.contains("docs/progress/<original date>") && !m.prompt.contains("{{"));
+    assert!(m.prompt.contains("docs/history/<original date>") && !m.prompt.contains("{{"));
 
     // What is already in the standard structure is not offered again.
     let n = Repo::new();

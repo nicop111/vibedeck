@@ -17,7 +17,7 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R7: Agents in embedded terminals, with images and sketches as input (commits: 93fb949)
 - [x] R8: Build buttons, logs, releases and signing (commits: 93fb949)
 - [x] R9: New project and import with review of every file (commits: 93fb949)
-- [x] R10: Roadmap, progress gallery and private notes (commits: 93fb949)
+- [x] R10: Roadmap, history gallery and private notes (commits: 93fb949)
 - [x] R11: Secrets and disk views (commits: 93fb949)
 - [x] R13: Test results and coverage (commits: 93fb949)
 - [x] R14: Deploy targets and release management (commits: 93fb949)
@@ -30,13 +30,14 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R21: Keep projects independent of vibedeck: all rules for agents are in the repository (commits: 2cf4860)
 - [x] R22: Tell every agent to commit often and to update commit references after every rewrite (commits: 79090f8)
 - [x] R23: The roadmap UI needs a way to edit and delet items (commits: bdead90)
-- [x] R24: The progress items should be able to combine multiple roadmap items and commits if it makes sense (commits: 7ce8e2c)
-- [x] R25: The progress tab should be able to disply the git history, but keep the current view as standard (commits: 56a2a13)
+- [x] R24: The history items should be able to combine multiple roadmap items and commits if it makes sense (commits: 7ce8e2c)
+- [x] R25: The history tab should be able to disply the git history, but keep the current view as standard (commits: 56a2a13)
 - [x] R26: In the roadmap the user can select multiple items and send them to the agent, not only one (commits: 2cf4860, a3c98ff)
 - [x] R27: Next to "Commits without a roadmap item" have a button link with agent to automatically link them. Dont force it if there is no good fit (commits: d0219b4)
 - [x] R28: Ability to remove projects from vibedeck (commits: f99a354)
 - [x] R29: Rename "Progress" to "History". Newest entries should be on top in the UI (commits: 7106335)
 - [x] R31: Store and show the time of history entries, and sort by it (commits: 15f1af7)
+- [~] R32: Rename progress to history everywhere: folder, settings, command and rules
 
 ## M3: Release
 

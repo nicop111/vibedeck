@@ -9,7 +9,7 @@
   const KINDS = {
     plan: "goes to ROADMAP.md",
     knowledge: "goes to AGENTS.md",
-    log: "progress log or changelog",
+    log: "dated log or changelog",
     commands: "called from the justfile",
     notes: "you decide",
   };

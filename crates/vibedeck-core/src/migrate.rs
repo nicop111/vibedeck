@@ -123,7 +123,7 @@ pub fn plan(root: &Path) -> Migration {
                 let what = match s.kind {
                     "plan" => "plan or roadmap",
                     "knowledge" => "knowledge for agents",
-                    "log" => "progress log or changelog",
+                    "log" => "dated log or changelog",
                     "commands" => "build commands",
                     _ => "notes",
                 };
@@ -133,6 +133,6 @@ pub fn plan(root: &Path) -> Migration {
             .join("\n")
     };
     // The list comes last, so that file names cannot contain a placeholder.
-    let prompt = PROMPT.trim_end().replace("{{progress}}", &Config::load_or_default(root).progress.path);
+    let prompt = PROMPT.trim_end().replace("{{history}}", &Config::load_or_default(root).history.path);
     Migration { sources, prompt: prompt.replacen("{{sources}}", &list, 1) }
 }

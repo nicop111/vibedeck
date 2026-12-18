@@ -282,7 +282,7 @@ const config = {
   versioning: { scheme: "semver" },
   signing: { method: "none", key: "", alias: "" },
   github: { enabled: true, visibility: "private" },
-  progress: { method: "both", path: "docs/progress", extra: ["screenshots"] },
+  history: { method: "both", path: "docs/history", extra: ["screenshots"] },
   artifacts: { paths: [], outputs: ["app/build/outputs"] },
   secrets: { allow: [] },
   coverage: { reports: [] },
@@ -499,7 +499,7 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
     case "roadmap_view":
     case "roadmap_edit":
       return roadmap;
-    case "progress_list":
+    case "history_list":
       return entries;
     case "git_history":
       return c.toSorted((x, y) => y.time - x.time);
@@ -512,7 +512,7 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
           { path: "docs/images/wind.png", added: null, removed: null },
         ],
       };
-    case "progress_image": {
+    case "history_image": {
       const p = String(a.path);
       return `data:image/svg+xml,${encodeURIComponent(p.includes("dark") ? shot("#101011", "#222224", 1.4) : shot("#e9eaee", "#ffffff", 1.9))}`;
     }
