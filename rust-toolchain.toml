@@ -1,0 +1,5 @@
+# Pinned toolchain (rustup picks this up automatically). Bump deliberately.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

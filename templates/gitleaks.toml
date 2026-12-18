@@ -1,0 +1,28 @@
+# Secret scan rules, used by the git hooks and `just secrets`.
+# False positive? Add its fingerprint to .gitleaksignore, or an allowlist here.
+
+[extend]
+useDefault = true
+
+# --- vibedeck rules ---
+
+[[rules]]
+id = "email-address"
+description = "Email address"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+
+[[rules.allowlists]]
+description = "Addresses that belong to nobody, and things that only look like one"
+regexTarget = "match"
+regexes = [
+    '''(?i)no-?reply''',
+    '''^git@''',
+    '''@\dx\.''',
+    '''(?i)[@.](example|test|invalid|localhost)(\.(com|org|net))?$''',
+    '''(?i)\.(png|jpe?g|svg|webp|service|socket|timer)$''',
+]
+
+[[rules.allowlists]]
+description = "Lock files list package maintainers"
+paths = ['''(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|uv\.lock|poetry\.lock)$''']

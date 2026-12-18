@@ -1,0 +1,28 @@
+[package]
+name = "vibedeck"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Desktop app for managing agent-driven projects"
+default-run = "vibedeck"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+vibedeck-core.workspace = true
+vibedeck-cli.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+base64 = "0.23.1"
+shell-words = "1.1.1"
+tauri-plugin-single-instance = "2.5.5"
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[features]
+# Set by `cargo tauri build`: serve the embedded UI instead of the dev server.
+custom-protocol = ["tauri/custom-protocol"]

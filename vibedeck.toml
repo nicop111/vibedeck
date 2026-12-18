@@ -1,0 +1,18 @@
+# Project settings for vibedeck. Edit here or in the app (Setup tab).
+
+name = "vibedeck"
+description = "Desktop app for managing projects built with coding agents"
+platforms = ["linux"]
+technologies = ["tauri"]
+license = "MIT"
+
+[versioning]
+scheme = "semver"
+
+[progress]
+method = "both"
+path = "docs/progress"
+
+[artifacts]
+paths = ["target", "ui/dist", "ui/.screenshots"]
+outputs = ["target/release/bundle"]

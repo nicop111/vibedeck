@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# After an amend or rebase: update the rewritten commit hashes in ROADMAP.md.
+# Installed by vibedeck. Does nothing when vibedeck is not installed.
+command -v vibedeck >/dev/null && vibedeck remap
+exit 0

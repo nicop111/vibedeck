@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Refuses commits that add secrets, email addresses or home directory paths, and commits made
+# under a personal email address. Installed by vibedeck, enabled by `just setup`.
+# False positive you checked: allowlist it in .gitleaks.toml, or commit with --no-verify.
+set -euo pipefail
+
+fail() {
+    echo "pre-commit: commit refused, $1" >&2
+    shift
+    [ $# -eq 0 ] || printf '  %s\n' "$@" >&2
+    exit 1
+}
+
+for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+    ident=$(git var "$who")
+    case ${ident,,} in
+        *noreply*@* | *@*noreply*) ;;
+        *) fail "$who uses a personal email address." \
+            "Use your noreply address: git config user.email <id>+<login>@users.noreply.github.com" ;;
+    esac
+done
+
+# gitleaks ignores home directory paths, so look for them here.
+paths=$(git diff --cached -U0 --no-color --no-ext-diff | grep -E '^\+' | grep -v '^+++ ' |
+    grep -E '(/home/|/Users/)[A-Za-z0-9._-]+/' |
+    grep -vE '(/home/|/Users/)(user|username|you|me|runner|ubuntu|node|vscode|example|shared|linuxbrew)/' || true)
+[ -z "$paths" ] || fail "staged lines contain home directory paths:" "$(head -n 10 <<<"$paths" | cut -c 1-160)" \
+    "Use paths relative to the repository, \$HOME or ~ instead."
+
+command -v gitleaks >/dev/null || fail "gitleaks is not installed." "https://github.com/gitleaks/gitleaks/releases"
+gitleaks git --pre-commit --staged --redact --no-banner --verbose . ||
+    fail "gitleaks found a secret or email address (see above)."

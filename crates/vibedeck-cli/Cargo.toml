@@ -1,0 +1,13 @@
+[package]
+name = "vibedeck-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The `vibedeck` command for git hooks, agents and scripts"
+
+[dependencies]
+anyhow.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
+serde_json.workspace = true
+vibedeck-core.workspace = true

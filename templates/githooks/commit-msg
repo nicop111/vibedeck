@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Refuses commit messages that contain secrets, email addresses or home directory paths.
+# Installed by vibedeck. False positive you checked: commit with --no-verify.
+set -euo pipefail
+
+message=$(sed '/^# -* >8 -*$/,$d' "$1" | grep -v '^#' || true)
+if grep -qE '(/home/|/Users/)[A-Za-z0-9._-]+/' <<<"$message"; then
+    echo "commit-msg: commit refused, the message contains a home directory path." >&2
+    exit 1
+fi
+command -v gitleaks >/dev/null || { echo "commit-msg: gitleaks is not installed." >&2; exit 1; }
+gitleaks stdin --redact --no-banner --verbose <<<"$message" ||
+    { echo "commit-msg: commit refused, the message contains a secret or email address." >&2; exit 1; }
