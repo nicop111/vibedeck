@@ -92,13 +92,13 @@ async function tour(scheme) {
   await page.getByText("Raspberry Pi").waitFor();
   await page.getByText("v0.1.0").waitFor();
   await shot("releases");
-  await tab("Progress");
+  await tab("History");
   await page.locator("figure img").first().waitFor();
-  await shot("progress");
+  await shot("history");
   await page.getByRole("button", { name: "Git history" }).click();
   await page.getByRole("button", { name: /Draw wind direction/ }).click();
   await page.getByText("3 files changed").waitFor();
-  await shot("history");
+  await shot("git-history");
   await page.getByRole("button", { name: "Forecast chart with wind direction" }).click();
   await page.locator("figure img").first().waitFor();
   await page.getByRole("button", { name: "Add entry" }).click();
@@ -106,7 +106,7 @@ async function tour(scheme) {
   await page.getByRole("checkbox", { name: /R4/ }).check();
   await page.getByRole("checkbox", { name: /R5/ }).check();
   await page.getByRole("checkbox", { name: /Update dependencies/ }).check();
-  await shot("progress-add");
+  await shot("history-add");
   await page.keyboard.press("Escape");
   await page.getByRole("checkbox").nth(0).check();
   await page.getByRole("checkbox").nth(1).check();

@@ -91,7 +91,7 @@ main(async () => {
   await click("Cancel");
   await log("commits without an item offered to an agent");
 
-  await click("Progress", "[role=tab]");
+  await click("History", "[role=tab]");
   await click("Add entry");
   await fill("Title", "Two things");
   for (const id of ["R1", "R2"])
@@ -99,7 +99,7 @@ main(async () => {
   await click("Add");
   const entry = await until("combined entry", async () => (await call("progress_list", { project })).find((e) => e.title === "Two things"));
   if ([...entry.items].sort().join() !== "R1,R2" || entry.commits.length !== 1) throw new Error(`wrong entry: ${JSON.stringify(entry)}`);
-  await log("progress entry for two items");
+  await log("history entry for two items");
   await click("Git history");
   await click(/Build demo$/);
   await has("1 file changed");

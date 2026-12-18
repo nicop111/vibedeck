@@ -1,7 +1,7 @@
 # vibedeck
 
 Desktop app for managing projects built with coding agents: overview, agents in embedded terminals,
-builds, roadmap, progress, secret scans and disk usage.
+builds, roadmap, history, secret scans and disk usage.
 
 This file is the shared knowledge of all agents and contributors. Keep it current: when a change
 affects the architecture, conventions or decisions, update it in the same commit.
@@ -57,6 +57,8 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
   get the commits linked to their items, and the last commit only if there are none.
 - 2026-12-18: Removing a project takes it off the list and stops what runs in it. Its runs stay in the database but are
   hidden, so that importing it again brings them back.
+- 2026-12-18: The app calls the progress entries "History". The folder `docs/progress/`, the `[progress]` settings and
+  `vibedeck progress` keep their name, because existing projects and their rules for agents use them.
 
 ## Working on this project
 

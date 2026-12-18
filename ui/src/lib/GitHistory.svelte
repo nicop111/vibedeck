@@ -77,7 +77,7 @@
                     {c.author}, {dateTime(c.time)}. {plural(details.files.length, "file")} changed.
                   </p>
                   {#if entriesOf(c).length}<p class="small-text">
-                      Progress: {#each entriesOf(c) as e, n (e.dir)}{n ? ", " : ""}<button
+                      History: {#each entriesOf(c) as e, n (e.dir)}{n ? ", " : ""}<button
                           class="link"
                           onclick={() => onentry(e)}
                         >

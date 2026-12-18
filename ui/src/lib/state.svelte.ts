@@ -20,7 +20,7 @@ export type Tab =
   | "build"
   | "tests"
   | "releases"
-  | "progress"
+  | "history"
   | "notes"
   | "secrets"
   | "disk"

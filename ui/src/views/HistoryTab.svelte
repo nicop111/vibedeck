@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { IMAGES, call, pickFiles, type Entry, type Roadmap } from "../lib/api";
   import { day, plural } from "../lib/format";
-  import History from "../lib/History.svelte";
+  import GitHistory from "../lib/GitHistory.svelte";
   import Icon from "../lib/Icon.svelte";
   import Img from "../lib/Img.svelte";
   import { render } from "../lib/markdown";
@@ -20,7 +20,7 @@
     null,
   );
   let shown = $state(20);
-  let history = $state(false);
+  let commits = $state(false);
 
   $effect(() => {
     void app.version;
@@ -62,7 +62,7 @@
   }
   /** Switch to the entries and scroll to this one. */
   async function show(e: Entry) {
-    history = false;
+    commits = false;
     shown = Math.max(shown, (entries ?? []).indexOf(e) + 1);
     await tick();
     document.getElementById(`entry-${e.dir}`)?.scrollIntoView({ block: "center" });
@@ -78,11 +78,11 @@
 
 <div class="row">
   <div class="switch" role="group" aria-label="View">
-    <button class="plain small" aria-pressed={!history} onclick={() => (history = false)}>Entries</button>
-    <button class="plain small" aria-pressed={history} onclick={() => (history = true)}>Git history</button>
+    <button class="plain small" aria-pressed={!commits} onclick={() => (commits = false)}>Entries</button>
+    <button class="plain small" aria-pressed={commits} onclick={() => (commits = true)}>Git history</button>
   </div>
   <p class="muted grow">
-    {history
+    {commits
       ? ""
       : marked.length === 1
         ? "Mark a second image to compare them."
@@ -90,7 +90,7 @@
           ? `${plural(entries.length, "entry", "entries")}, ${plural(images.length, "image")}`
           : ""}
   </p>
-  {#if !history}
+  {#if !commits}
     {#if marked.length}<button onclick={() => (marked = [])}>Clear marks</button>{/if}
     <button disabled={marked.length !== 2} onclick={() => (comparing = true)}>Compare marked</button>
   {/if}
@@ -99,12 +99,12 @@
   </button>
 </div>
 
-{#if history}
-  <History {project} {map} entries={entries ?? []} onentry={show} />
+{#if commits}
+  <GitHistory {project} {map} entries={entries ?? []} onentry={show} />
 {:else}
   {#if entries && !entries.length}
     <div class="panel empty">
-      <h2>No progress documented yet</h2>
+      <h2>No entries yet</h2>
       <p>
         Agents add entries with <code>vibedeck progress add</code>. Folders with existing screenshots can be added in
         Setup.
@@ -203,7 +203,7 @@
 {/if}
 
 {#if draft}
-  <Modal title="Add progress entry" onclose={() => (draft = null)}>
+  <Modal title="Add history entry" onclose={() => (draft = null)}>
     <div class="stack">
       <label class="field"><span>Title</span><input bind:value={draft.title} /></label>
       <label class="field"><span>Text</span><textarea rows="4" bind:value={draft.text}></textarea></label>

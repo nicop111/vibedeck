@@ -266,9 +266,9 @@
                 </div>
               {:else}<p class="muted small-text">No commits linked yet.</p>{/each}
               {#if log.length}<p class="small-text">
-                  Progress: {#each log as e, n (e.dir)}{n ? ", " : ""}<button
+                  History: {#each log as e, n (e.dir)}{n ? ", " : ""}<button
                       class="link"
-                      onclick={() => (app.tab = "progress")}
+                      onclick={() => (app.tab = "history")}
                     >
                       {e.title}
                     </button>{/each}

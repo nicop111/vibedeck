@@ -9,7 +9,7 @@
   import DiskTab from "./DiskTab.svelte";
   import InstructionsTab from "./InstructionsTab.svelte";
   import NotesTab from "./NotesTab.svelte";
-  import ProgressTab from "./ProgressTab.svelte";
+  import HistoryTab from "./HistoryTab.svelte";
   import ReleasesTab from "./ReleasesTab.svelte";
   import RoadmapTab from "./RoadmapTab.svelte";
   import SecretsTab from "./SecretsTab.svelte";
@@ -24,7 +24,7 @@
     ["build", "hammer", "Build"],
     ["tests", "check", "Tests"],
     ["releases", "flag", "Releases"],
-    ["progress", "image", "Progress"],
+    ["history", "image", "History"],
     ["notes", "note", "Notes"],
     ["secrets", "shield", "Secrets"],
     ["disk", "disk", "Disk"],
@@ -72,7 +72,7 @@
     {:else if app.tab === "build"}<BuildTab project={project.path} />
     {:else if app.tab === "tests"}<TestsTab project={project.path} />
     {:else if app.tab === "releases"}<ReleasesTab project={project.path} />
-    {:else if app.tab === "progress"}<ProgressTab project={project.path} />
+    {:else if app.tab === "history"}<HistoryTab project={project.path} />
     {:else if app.tab === "notes"}<NotesTab project={project.path} />
     {:else if app.tab === "secrets"}<SecretsTab project={project.path} />
     {:else if app.tab === "disk"}<DiskTab project={project.path} />

@@ -20,7 +20,7 @@ server and no telemetry.
 - **Builds:** buttons for the recipes in the `justfile`, with logs and history
 - **Tests:** results, coverage over time and the lines that no test reaches
 - **Releases:** version tags, release notes, signing, GitHub releases and deploy targets
-- **Roadmap and progress:** milestones linked to commits, a gallery of screenshots and the git history. Edit, delete or
+- **Roadmap and history:** milestones linked to commits, a gallery of screenshots and the git history. Edit, delete or
   select items and let an agent implement them, or link older commits to them. The roadmap shows which agent works on what
 - **Secrets:** git hooks and a scan of the whole history for secrets, email addresses and home paths.
   An agent can remove findings from all commits, which stay otherwise unchanged
@@ -65,7 +65,7 @@ anywhere else follow the same rules. The `vibedeck` command only saves them some
 | `justfile` | `setup build release run test coverage format lint clean version secrets` |
 | `AGENTS.md` | Shared knowledge for all agents. `CLAUDE.md` points to it |
 | `ROADMAP.md` | Milestones and items with commit hashes |
-| `docs/progress/` | Progress entries with text and screenshots |
+| `docs/progress/` | Entries of the history, with text and screenshots |
 | `.githooks/`, `.gitleaks.toml` | Before each commit: format the code, then check for secrets |
 | `.notes/` | Your private notes and attachments, not in git |
 
