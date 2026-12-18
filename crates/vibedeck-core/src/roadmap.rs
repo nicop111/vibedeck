@@ -28,6 +28,8 @@ pub const OLD_HEADING: &str = "## Working with vibedeck";
 /// Add a marker for each new rule, otherwise older projects are not offered it.
 pub fn has_rule(agents: &str) -> bool {
     ["vibedeck start", "- **Commit often:**", "- **Rewriting history:**"].iter().all(|m| agents.contains(m))
+        // Only projects that document their progress have this rule.
+        && (!agents.contains("- **Document progress:**") || agents.contains("`Roadmap: R1, R2`"))
         && !agents.contains(OLD_HEADING)
 }
 

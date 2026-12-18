@@ -99,7 +99,7 @@ automatically; others go into `vibedeck.toml`:
 Agents and git hooks use the same program:
 
     vibedeck link R1                       link the last commit to a roadmap item
-    vibedeck progress add "Title" --item R1 --image shot.png
+    vibedeck progress add "Title" --item R1 --image shot.png     (repeat --item to combine items)
     vibedeck scan                          scan the whole history
     vibedeck check                         compare the project with the standard structure
 

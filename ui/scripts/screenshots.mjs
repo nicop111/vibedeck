@@ -84,6 +84,13 @@ async function tour(scheme) {
   await tab("Progress");
   await page.locator("figure img").first().waitFor();
   await shot("progress");
+  await page.getByRole("button", { name: "Add entry" }).click();
+  await page.getByLabel("Title").fill("Forecast chart");
+  await page.getByRole("checkbox", { name: /R4/ }).check();
+  await page.getByRole("checkbox", { name: /R5/ }).check();
+  await page.getByRole("checkbox", { name: /Update dependencies/ }).check();
+  await shot("progress-add");
+  await page.keyboard.press("Escape");
   await page.getByRole("checkbox").nth(0).check();
   await page.getByRole("checkbox").nth(1).check();
   await page.getByRole("button", { name: "Compare marked" }).click();

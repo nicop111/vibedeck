@@ -180,12 +180,32 @@ fn roadmap_view_notes_progress_and_version() {
 
     let img = r.root.join("shot a.png");
     std::fs::write(&img, "png").unwrap();
-    let n = progress::New { title: "Did: it!", text: "words", item: Some("R1"), images: &[img.clone(), img] };
+    let n = progress::New {
+        title: "Did: it!",
+        text: "words",
+        items: &["R1".into()],
+        commits: &[],
+        images: &[img.clone(), img],
+    };
     let dir = progress::add(&r.root, &n).unwrap();
     assert!(progress::add(&r.root, &n).unwrap().ends_with("-did-it-2"));
     let e = progress::list(&r.root).into_iter().find(|e| e.dir == dir).unwrap();
     assert_eq!((e.title.as_str(), e.text.as_str(), e.images.len()), ("Did: it!", "words", 2));
-    assert_eq!(e.item.as_deref(), Some("R1"));
+    // Only the linked commit that exists, not the last one.
+    assert_eq!((e.items, e.commits), (vec!["R1".to_string()], vec![a[..7].to_string()]));
+    roadmap::update(&r.root, |t| Ok(roadmap::add_item(t, 0, "y")?.0)).unwrap();
+    let add = |items: &[&str], commits: &[&str]| {
+        let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let n = progress::New { title: "Both", text: "", items: &own(items), commits: &own(commits), images: &[] };
+        progress::add(&r.root, &n).map(|dir| r.read(&format!("{dir}/entry.md")))
+    };
+    let (a, b) = (&a[..7], &b[..7]);
+    let both = format!("# Both\n\nRoadmap: R1, R2\nCommit: {a}, {b}\n");
+    assert_eq!(add(&["R1", "R2", "R1"], &["HEAD", a]).unwrap(), both);
+    assert_eq!(add(&["R2"], &[]).unwrap(), format!("# Both\n\nRoadmap: R2\nCommit: {b}\n"));
+    let two = progress::list(&r.root).into_iter().find(|e| e.items.len() == 2).unwrap();
+    assert_eq!((two.items.join(" "), two.commits.join(" ")), ("R1 R2".into(), format!("{a} {b}")));
+    assert!(add(&["R9"], &[]).is_err() && add(&[], &["nope"]).is_err());
     assert!(progress::image(&r.root, &e.images[0]).unwrap().starts_with("data:image/png"));
     assert!(progress::image(&r.root, "ROADMAP.md").is_err());
 
@@ -372,12 +392,17 @@ fn old_rules_are_updated() {
     assert_eq!(update(&new), None, "nothing left to update");
     assert!(check());
     // Projects that have some of the rules get those that were added later.
+    let before = new.replace("`Roadmap: R1, R2`", "both");
+    assert_eq!(update(&before).as_ref(), Some(&new), "the rule for progress entries changed");
     for rule in ["Commit often", "Rewriting history"] {
         let start = new.find(&format!("- **{rule}:**")).unwrap();
         let end = start + new[start..].find("\n- **").unwrap() + 1;
         assert_eq!(update(&format!("{}{}", &new[..start], &new[end..])).as_ref(), Some(&new), "{rule}");
         assert!(!check());
     }
+    r.write("vibedeck.toml", "name = \"a\"\n[progress]\nmethod = \"none\"\n");
+    assert!(!update(&before).unwrap().contains("**Document progress:**"), "not documented any more");
+    r.write("vibedeck.toml", "name = \"a\"\n");
     for text in ["## Working with vibedeck", "## Working on this project", "# A"] {
         let new = update(text).unwrap();
         assert!(new.contains("## Working on this project\n\nThese rules apply") && !new.contains(roadmap::OLD_HEADING));

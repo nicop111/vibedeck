@@ -91,9 +91,12 @@ enum ProgressCommand {
         title: String,
         #[arg(long, default_value = "")]
         text: String,
-        /// Roadmap item, e.g. R1
-        #[arg(long)]
-        item: Option<String>,
+        /// Roadmap item, e.g. R1. Repeat it for items that belong together. Their linked commits are added too
+        #[arg(long = "item", value_delimiter = ',')]
+        items: Vec<String>,
+        /// Another commit. Default: the last one, if the items have none
+        #[arg(long = "commit", value_delimiter = ',')]
+        commits: Vec<String>,
         #[arg(long = "image")]
         images: Vec<PathBuf>,
     },
@@ -293,13 +296,8 @@ fn run(command: Command) -> Result<i32> {
             }
             return Ok(i32::from(checks.iter().any(|c| !c.ok)));
         }
-        Command::Progress { command: ProgressCommand::Add { title, text, item, images } } => {
-            if let Some(i) = &item
-                && !Roadmap::load(&root)?.unwrap_or_default().items().any(|x| x.id.as_ref() == Some(i))
-            {
-                bail!("{} has no item {i}", roadmap::FILE);
-            }
-            let new = progress::New { title: &title, text: &text, item: item.as_deref(), images: &images };
+        Command::Progress { command: ProgressCommand::Add { title, text, items, commits, images } } => {
+            let new = progress::New { title: &title, text: &text, items: &items, commits: &commits, images: &images };
             println!("{}", progress::add(&root, &new)?);
         }
         Command::Progress { command: ProgressCommand::List } => {

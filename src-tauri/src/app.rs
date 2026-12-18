@@ -674,10 +674,11 @@ fn progress_add(
     project: String,
     title: String,
     text: String,
-    item: Option<String>,
+    items: Vec<String>,
+    commits: Vec<String>,
     images: Vec<PathBuf>,
 ) -> Res<String> {
-    let new = progress::New { title: &title, text: &text, item: item.as_deref(), images: &images };
+    let new = progress::New { title: &title, text: &text, items: &items, commits: &commits, images: &images };
     Ok(progress::add(&s.root(&project)?, &new)?)
 }
 

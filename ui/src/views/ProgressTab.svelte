@@ -6,28 +6,35 @@
   import { render } from "../lib/markdown";
   import Modal from "../lib/Modal.svelte";
   import { app } from "../lib/state.svelte";
+  import { tip } from "../lib/tip";
   let { project }: { project: string } = $props();
   let entries = $state<Entry[] | null>(null);
-  let items = $state<{ id: string; title: string }[]>([]);
+  let map = $state<Roadmap | null>(null);
   let view = $state<number | null>(null);
   let marked = $state<string[]>([]);
   let comparing = $state(false);
   let split = $state(50);
-  let draft = $state<{ title: string; text: string; item: string; images: string[] } | null>(null);
+  let draft = $state<{ title: string; text: string; items: string[]; commits: string[]; images: string[] } | null>(
+    null,
+  );
   let shown = $state(20);
 
   $effect(() => {
     void app.version;
     void app.try(call<Entry[]>("progress_list", { project })).then((e) => e && (entries = e));
     void call<Roadmap>("roadmap_view", { project })
-      .then(
-        (r) =>
-          (items = r.milestones
-            .flatMap((m) => m.items)
-            .filter((i) => i.id)
-            .map((i) => ({ id: i.id!, title: i.title }))),
-      )
+      .then((r) => (map = r))
       .catch(() => {});
+  });
+  // Newest first, because those are the ones to document.
+  const items = $derived((map?.milestones.flatMap((m) => m.items) ?? []).filter((i) => i.id).reverse());
+  const commit = (h: string) =>
+    map?.commits[h] ??
+    [...Object.values(map?.commits ?? {}), ...(map?.unlinked ?? [])].find((c) => c.hash.startsWith(h));
+  /** Commits of the chosen items, which the new entry gets anyway. */
+  const linked = $derived.by(() => {
+    const hashes = items.filter((i) => draft?.items.includes(i.id!)).flatMap((i) => i.commits);
+    return [...new Set(hashes.flatMap((h) => commit(h) ?? []))];
   });
   const images = $derived((entries ?? []).flatMap((e) => e.images.map((path) => ({ path, e }))));
   const pair = $derived(
@@ -40,7 +47,8 @@
         project,
         title: draft!.title,
         text: draft!.text,
-        item: draft!.item || null,
+        items: draft!.items,
+        commits: draft!.commits,
         images: draft!.images,
       }),
     );
@@ -68,7 +76,7 @@
   </p>
   {#if marked.length}<button onclick={() => (marked = [])}>Clear marks</button>{/if}
   <button disabled={marked.length !== 2} onclick={() => (comparing = true)}>Compare marked</button>
-  <button class="primary" onclick={() => (draft = { title: "", text: "", item: "", images: [] })}>
+  <button class="primary" onclick={() => (draft = { title: "", text: "", items: [], commits: [], images: [] })}>
     <Icon name="plus" />Add entry
   </button>
 </div>
@@ -88,11 +96,17 @@
     <li>
       <time class="muted small-text">{e.date ? day(e.date) : ""}</time>
       <div class="stack tight">
-        <div class="row">
+        <div class="row wrap">
           <h3>{e.title}</h3>
-          {#if e.item}<button class="chip plainchip" onclick={() => (app.tab = "roadmap")}>
-              {e.item}
-            </button>{/if}{#if e.commit}<code class="muted">{e.commit}</code>{/if}
+          {#each e.items as id (id)}<button
+              class="chip plainchip"
+              use:tip={items.find((i) => i.id === id)?.title ?? "Not in the roadmap any more"}
+              onclick={() => (app.tab = "roadmap")}
+            >
+              {id}
+            </button>{/each}{#each e.commits as h (h)}<code class="muted" use:tip={commit(h)?.subject ?? "Commit"}>
+              {h}
+            </code>{/each}
         </div>
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {#if e.text}<div class="md">{@html render(e.text)}</div>{/if}
@@ -171,11 +185,35 @@
     <div class="stack">
       <label class="field"><span>Title</span><input bind:value={draft.title} /></label>
       <label class="field"><span>Text</span><textarea rows="4" bind:value={draft.text}></textarea></label>
-      <label class="field">
-        <span>Roadmap item</span><select bind:value={draft.item}>
-          <option value="">None</option>{#each items as i (i.id)}<option value={i.id}>{i.id}: {i.title}</option>{/each}
-        </select>
-      </label>
+      {#if items.length}
+        <fieldset>
+          <legend>Roadmap items</legend>
+          <div class="choices">
+            {#each items as i (i.id)}<label class="check">
+                <input type="checkbox" value={i.id} bind:group={draft.items} />
+                <span class="muted mono">{i.id}</span><span class="ellipsis">{i.title}</span>
+              </label>{/each}
+          </div>
+        </fieldset>
+      {/if}
+      {#if linked.length || map?.unlinked.length}
+        <fieldset>
+          <legend>Commits</legend>
+          <div class="choices">
+            {#each linked as c (c.hash)}<label class="check">
+                <input type="checkbox" checked disabled />
+                <code class="muted">{c.short}</code><span class="ellipsis">{c.subject}</span>
+              </label>{/each}
+            {#each map?.unlinked ?? [] as c (c.hash)}<label class="check">
+                <input type="checkbox" value={c.hash} bind:group={draft.commits} />
+                <code class="muted">{c.short}</code><span class="ellipsis">{c.subject}</span>
+              </label>{/each}
+          </div>
+          <p class="muted small-text">
+            Commits of the chosen items are included. Without any commit, the entry gets the last one.
+          </p>
+        </fieldset>
+      {/if}
       <div class="row wrap">
         <button onclick={async () => draft!.images.push(...(await pickFiles("Choose images", IMAGES)))}>
           <Icon name="image" />Add images
@@ -193,6 +231,31 @@
 {/if}
 
 <style>
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    gap: 5px;
+  }
+  legend {
+    padding: 0 0 5px;
+    font-weight: 550;
+    font-size: 13px;
+  }
+  .choices {
+    display: grid;
+    gap: 4px;
+    max-height: 150px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r);
+  }
+  .choices .check {
+    min-width: 0;
+  }
   ol {
     list-style: none;
     margin: 0;

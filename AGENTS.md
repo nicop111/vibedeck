@@ -53,6 +53,8 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
   list items and reads the file again each time, because agents may edit it too.
 - 2026-12-18: Deleting a roadmap item leaves its id in a comment at the end of `ROADMAP.md`, because ids are never
   reused and commits or progress entries may still name it. `next_id` and agents that edit by hand both see it.
+- 2026-12-18: A progress entry names any number of items and commits in its `Roadmap:` and `Commit:` lines. New entries
+  get the commits linked to their items, and the last commit only if there are none.
 
 ## Working on this project
 
@@ -84,6 +86,8 @@ not installed, do the same by hand.
 - **Document progress:** when an item is done, add an entry to `docs/progress/` with a short text and screenshots of the visible result:
   `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, the text and
   the images from the same folder (`vibedeck progress add "Title" --item R1 --text "…" --image shot.png`).
+  Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`
+  (`--item R1 --item R2`, linked commits are added).
   Keep personal data out of screenshots.
 - **Secrets:** never commit secrets, personal email addresses or home directory paths. The git hooks
   check this (`just setup` enables them). Do not bypass them with `--no-verify`.

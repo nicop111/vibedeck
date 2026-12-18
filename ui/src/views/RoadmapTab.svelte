@@ -242,7 +242,7 @@
             {/if}
           </div>
           {#if i.id && open === i.id}
-            {@const log = entries.filter((e) => e.item === i.id)}
+            {@const log = entries.filter((e) => e.items.includes(i.id!))}
             <div class="detail stack tight">
               {#if i.notes}<p class="notes">{i.notes}</p>{/if}
               {#each i.commits as h (h)}

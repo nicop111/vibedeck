@@ -273,8 +273,8 @@ export interface Entry {
   date: string;
   title: string;
   text: string;
-  item: string | null;
-  commit: string | null;
+  items: string[];
+  commits: string[];
   images: string[];
   dir: string;
 }

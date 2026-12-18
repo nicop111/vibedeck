@@ -6,7 +6,12 @@ use anyhow::{Context, Result, bail};
 use base64::Engine;
 use serde::Serialize;
 
-use crate::{cmd, config::Config, git};
+use crate::{
+    cmd,
+    config::Config,
+    git,
+    roadmap::{self, Roadmap},
+};
 
 const IMAGES: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "svg", "avif"];
 
@@ -15,8 +20,10 @@ pub struct Entry {
     pub date: String,
     pub title: String,
     pub text: String,
-    pub item: Option<String>,
-    pub commit: Option<String>,
+    /// Ids of the roadmap items it is about.
+    pub items: Vec<String>,
+    /// Commits it is about, as written in the file.
+    pub commits: Vec<String>,
     /// Image paths relative to the project.
     pub images: Vec<String>,
     pub dir: String,
@@ -86,8 +93,8 @@ fn parse(root: &Path, dir: &Path, name: &str, md: &str) -> Entry {
         date,
         title: slug.replace('-', " "),
         text: String::new(),
-        item: None,
-        commit: None,
+        items: vec![],
+        commits: vec![],
         images: images_in(root, dir),
         dir: rel(root, dir),
     };
@@ -96,15 +103,29 @@ fn parse(root: &Path, dir: &Path, name: &str, md: &str) -> Entry {
         if let Some(t) = line.strip_prefix("# ") {
             e.title = t.trim().into();
         } else if let Some(v) = line.strip_prefix("Roadmap: ") {
-            e.item = Some(v.trim().into());
-        } else if let Some(v) = line.strip_prefix("Commit: ") {
-            e.commit = Some(v.trim().into());
+            add_new(&mut e.items, words(v));
+        } else if let Some(v) = line.strip_prefix("Commit: ").or_else(|| line.strip_prefix("Commits: ")) {
+            add_new(&mut e.commits, words(v));
         } else if !line.trim_start().starts_with("![") {
             body.push(line);
         }
     }
     e.text = body.join("\n").trim().into();
     e
+}
+
+/// The parts of a list like `R1, R2`.
+fn words(list: &str) -> impl Iterator<Item = String> {
+    list.split([',', ' ']).filter(|w| !w.is_empty()).map(String::from)
+}
+
+/// Add what is not in the list yet. Commits may be listed twice after a squash.
+fn add_new(list: &mut Vec<String>, new: impl IntoIterator<Item = String>) {
+    for n in new {
+        if !list.contains(&n) {
+            list.push(n);
+        }
+    }
 }
 
 fn collect_images(root: &Path, dir: &Path, depth: usize, out: &mut Vec<Entry>) {
@@ -117,8 +138,8 @@ fn collect_images(root: &Path, dir: &Path, depth: usize, out: &mut Vec<Entry>) {
             date,
             title: name,
             text: String::new(),
-            item: None,
-            commit: None,
+            items: vec![],
+            commits: vec![],
             images,
             dir: rel(root, dir),
         });
@@ -135,7 +156,10 @@ fn collect_images(root: &Path, dir: &Path, depth: usize, out: &mut Vec<Entry>) {
 pub struct New<'a> {
     pub title: &'a str,
     pub text: &'a str,
-    pub item: Option<&'a str>,
+    /// Ids of roadmap items. The commits linked to them are added to the entry.
+    pub items: &'a [String],
+    /// More commits. Without any commit, the entry gets the last one.
+    pub commits: &'a [String],
     pub images: &'a [std::path::PathBuf],
 }
 
@@ -160,6 +184,22 @@ pub fn add(root: &Path, new: &New) -> Result<String> {
             bail!("not an image: {}", i.display());
         }
     }
+    let map = if new.items.is_empty() { Roadmap::default() } else { Roadmap::load(root)?.unwrap_or_default() };
+    let (mut items, mut commits) = (vec![], vec![]);
+    for id in new.items {
+        let Some(i) = map.items().find(|i| i.id.as_ref() == Some(id)) else {
+            bail!("{} has no item {id}", roadmap::FILE)
+        };
+        add_new(&mut items, [id.clone()]);
+        // Linked commits that were rewritten elsewhere would only confuse.
+        add_new(&mut commits, i.commits.iter().filter_map(|c| git::short(root, c).ok()));
+    }
+    for c in new.commits {
+        add_new(&mut commits, [git::short(root, c)?]);
+    }
+    if commits.is_empty() {
+        commits.extend(git::short(root, "HEAD"));
+    }
     let cfg = Config::load_or_default(root);
     let base = format!("{}/{}-{slug}", cfg.progress.path.trim_end_matches('/'), cmd::today());
     let dir_rel = (1..)
@@ -170,11 +210,11 @@ pub fn add(root: &Path, new: &New) -> Result<String> {
     std::fs::create_dir_all(&dir)?;
 
     let mut md = format!("# {title}\n\n");
-    if let Some(i) = new.item {
-        md.push_str(&format!("Roadmap: {i}\n"));
+    if !items.is_empty() {
+        md.push_str(&format!("Roadmap: {}\n", items.join(", ")));
     }
-    if let Ok(h) = git::short(root, "HEAD") {
-        md.push_str(&format!("Commit: {h}\n"));
+    if !commits.is_empty() {
+        md.push_str(&format!("Commit: {}\n", commits.join(", ")));
     }
     if !new.text.trim().is_empty() {
         md.push_str(&format!("\n{}\n", new.text.trim()));

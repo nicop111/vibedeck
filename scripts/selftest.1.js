@@ -81,6 +81,16 @@ main(async () => {
   await until("item deleted", async () => !(await state("R3")));
   await log("roadmap item edited and deleted");
 
+  await click("Progress", "[role=tab]");
+  await click("Add entry");
+  await fill("Title", "Two things");
+  for (const id of ["R1", "R2"])
+    (await until(`choice ${id}`, () => [...document.querySelectorAll("dialog[open] label.check")].find((l) => l.innerText.includes(id)))).querySelector("input").click();
+  await click("Add");
+  const entry = await until("combined entry", async () => (await call("progress_list", { project })).find((e) => e.title === "Two things"));
+  if ([...entry.items].sort().join() !== "R1,R2" || entry.commits.length !== 1) throw new Error(`wrong entry: ${JSON.stringify(entry)}`);
+  await log("progress entry for two items");
+
   await click("Tests", "[role=tab]");
   await has("50.0%");
   await click("src/main.rs");

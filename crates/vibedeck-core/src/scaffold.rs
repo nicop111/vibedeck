@@ -228,7 +228,7 @@ fn agents_section(cfg: &Config) -> String {
     section.replace(
         "{{progress}}",
         &format!(
-            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`).\n  Keep personal data out of screenshots.",
+            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`).\n  Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`\n  (`--item R1 --item R2`, linked commits are added).\n  Keep personal data out of screenshots.",
             cfg.progress.path
         ),
     )
@@ -270,6 +270,9 @@ fn update_section(agents: &str, cfg: &Config) -> String {
         section = format!("\n\n{intro}\n\n{}", section.trim_start_matches('\n'));
     }
     let mut old = rules(&section);
+    // For example the progress rule of a project that stopped to document its progress.
+    let current: Vec<_> = rules(new).into_iter().filter_map(|(n, _)| n.map(String::from)).collect();
+    old.retain(|(n, _)| n.is_none_or(|n| !OWN_RULES.contains(&n) || current.iter().any(|c| c == n)));
     let mut at = old.iter().position(|(name, _)| name.is_some()).unwrap_or(old.len());
     for (name, text) in rules(new).into_iter().filter(|(n, _)| n.is_some_and(|n| OWN_RULES.contains(&n))) {
         match old.iter().position(|(n, _)| *n == name) {
