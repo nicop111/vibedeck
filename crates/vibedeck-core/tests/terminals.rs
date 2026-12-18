@@ -117,4 +117,7 @@ fn database() {
     assert_eq!(db.coverage(&p, 9).unwrap()[0].commit, "ccccccc");
     db.remove_project(&p).unwrap();
     assert!(!db.has_project(&p));
+    assert!(db.runs("", "", 10).unwrap().is_empty());
+    db.add_project(std::path::Path::new(&p)).unwrap();
+    assert_eq!(db.runs("", "", 10).unwrap().len(), 2, "the sessions are back");
 }

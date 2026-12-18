@@ -150,7 +150,8 @@ impl Db {
         Ok(p)
     }
 
-    /// Forget a project. Its files are not touched.
+    /// Take a project off the list. Its files are not touched. Its runs and measurements are only hidden, so that
+    /// they are back when the project is added again.
     pub fn remove_project(&self, path: &str) -> Result<()> {
         self.c().execute("DELETE FROM projects WHERE path = ?1", [path])?;
         Ok(())
@@ -214,11 +215,12 @@ impl Db {
         Ok(self.c().query_row(&format!("SELECT {COLUMNS} FROM runs WHERE id = ?1"), [id], run_row).optional()?)
     }
 
-    /// Newest first. An empty project or kind means all.
+    /// Newest first. An empty project means all on the list, an empty kind all kinds.
     pub fn runs(&self, project: &str, kind: &str, limit: usize) -> Result<Vec<Run>> {
         let c = self.c();
         let mut s = c.prepare(&format!(
-            "SELECT {COLUMNS} FROM runs WHERE (?1 = '' OR project = ?1) AND (?2 = '' OR kind = ?2)
+            "SELECT {COLUMNS} FROM runs WHERE (project = ?1 OR ?1 = '' AND project IN (SELECT path FROM projects))
+             AND (?2 = '' OR kind = ?2)
              ORDER BY started DESC, rowid DESC LIMIT ?3"
         ))?;
         Ok(s.query_map(params![project, kind, limit as i64], run_row)?.collect::<Result<_, _>>()?)

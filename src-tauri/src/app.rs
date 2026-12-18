@@ -166,9 +166,20 @@ fn project_add(s: S, paths: Vec<String>) -> Res<Vec<String>> {
     Ok(paths.iter().map(|p| s.db.add_project(Path::new(p))).collect::<anyhow::Result<_>>()?)
 }
 
+/// Take a project off the list and stop what runs in it, because nothing would show it any more.
 #[tauri::command(async)]
 fn project_remove(s: S, project: String) -> Res<()> {
-    Ok(s.db.remove_project(&project)?)
+    // First, so that nothing new can start.
+    s.db.remove_project(&project)?;
+    let core = s.inner();
+    std::thread::scope(|t| {
+        for id in core.terms.running().into_keys() {
+            if core.db.run(&id).ok().flatten().is_some_and(|r| r.project == project) {
+                t.spawn(move || core.terms.stop(&id));
+            }
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command(async)]

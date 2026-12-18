@@ -63,6 +63,14 @@
           <button class="link title ellipsis" onclick={() => app.go("project", p.path)}>{p.name}</button>
           <span class="grow"></span>
           <ProjectLinks project={p} />
+          <button
+            class="plain small icon"
+            aria-label="Remove {p.name} from vibedeck"
+            use:tip={"Remove from vibedeck"}
+            onclick={() => app.removeProject(p)}
+          >
+            <Icon name="x" />
+          </button>
         </div>
         {#if !p.exists}
           <p class="bad small-text">The folder no longer exists.</p>

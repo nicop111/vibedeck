@@ -14,7 +14,8 @@ server and no telemetry.
 - **Agents:** any agent command line tool on your system, in embedded terminals. Hand over images,
   mockups and sketches. Resume, repeat or save sessions as presets
 - **New projects and import:** one standard structure. Every change to an existing project is shown as
-  a diff first, then an agent can move existing plans and rules into the structure
+  a diff first, then an agent can move existing plans and rules into the structure. Removing a project
+  from vibedeck keeps its files
 - **Instructions:** rules for agents per repository, managed as a list and saved in `AGENTS.md`
 - **Builds:** buttons for the recipes in the `justfile`, with logs and history
 - **Tests:** results, coverage over time and the lines that no test reaches

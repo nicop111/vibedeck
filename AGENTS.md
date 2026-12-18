@@ -55,6 +55,8 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
   reused and commits or progress entries may still name it. `next_id` and agents that edit by hand both see it.
 - 2026-12-18: A progress entry names any number of items and commits in its `Roadmap:` and `Commit:` lines. New entries
   get the commits linked to their items, and the last commit only if there are none.
+- 2026-12-18: Removing a project takes it off the list and stops what runs in it. Its runs stay in the database but are
+  hidden, so that importing it again brings them back.
 
 ## Working on this project
 

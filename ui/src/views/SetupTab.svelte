@@ -5,7 +5,7 @@
   import { plural } from "../lib/format";
   import Icon from "../lib/Icon.svelte";
   import { app } from "../lib/state.svelte";
-  let { project, onremove }: { project: Project; onremove: () => void } = $props();
+  let { project }: { project: Project } = $props();
   const KINDS = {
     plan: "goes to ROADMAP.md",
     knowledge: "goes to AGENTS.md",
@@ -155,7 +155,11 @@
       </div>{/if}
   </section>
 {/if}
-<div class="row"><span class="grow"></span><button class="danger" onclick={onremove}>Remove from vibedeck</button></div>
+<div class="row">
+  <span class="grow"></span><button class="danger" onclick={() => app.removeProject(project)}>
+    Remove from vibedeck
+  </button>
+</div>
 
 <style>
   .checks {

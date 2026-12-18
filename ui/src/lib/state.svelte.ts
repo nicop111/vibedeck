@@ -85,6 +85,30 @@ class AppState {
     if (this.dock.max) this.dock.max = false;
   }
 
+  /** Take a project off the list after a confirmation. Its files stay. */
+  async removeProject(p: Project) {
+    const runs = this.runsIn(p.path);
+    const body = [
+      "Its files stay as they are. If you import it again, its sessions and builds are back.",
+      runs.length && `These are still running and will be stopped:\n${runs.map((r) => `- ${r.title}`).join("\n")}`,
+    ];
+    const yes = await this.confirm({
+      title: `Remove ${p.name} from vibedeck?`,
+      body: body.filter(Boolean).join("\n\n"),
+      action: "Remove",
+      danger: true,
+    });
+    if (!yes) return;
+    if ((await this.try(call("project_remove", { project: p.path }))) === undefined) return;
+    for (const t of this.terms.filter((t) => t.run.project === p.path)) this.closeTerm(t.run.id);
+    if (this.project === p.path) {
+      if (this.page === "project") this.page = "overview";
+      this.project = "";
+    }
+    await Promise.all([this.refresh(), this.poll()]);
+    this.toast(`${p.name} was removed. Its files were not changed.`);
+  }
+
   /** Open the start dialog with the task to move old plans and rules into the standard structure. */
   async migrate(project: string) {
     const m = await this.try(call<Migration>("migration", { project }));

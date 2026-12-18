@@ -34,6 +34,10 @@ async function tour(scheme) {
   await page.goto("http://localhost:5280");
   await page.getByText("Local weather sensor").waitFor();
   await shot("overview");
+  await page.getByRole("button", { name: "Remove weather-station from vibedeck" }).click();
+  await page.getByText("will be stopped").waitFor();
+  await shot("project-remove");
+  await page.keyboard.press("Escape");
   await nav("Disk usage");
   await page.getByText("in total").waitFor();
   await shot("disk");

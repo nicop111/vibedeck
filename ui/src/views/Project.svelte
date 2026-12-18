@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Project } from "../lib/api";
-  import { call } from "../lib/api";
   import { plural } from "../lib/format";
   import Icon, { type IconName } from "../lib/Icon.svelte";
   import ProjectLinks from "../lib/ProjectLinks.svelte";
@@ -32,20 +31,6 @@
     ["setup", "settings", "Setup"],
   ];
   const missing = $derived(project.checks.filter((c) => !c.ok).length);
-  async function remove() {
-    if (
-      !(await app.confirm({
-        title: `Remove ${project.name} from vibedeck?`,
-        body: "Only the entry in this list is removed. The files stay as they are.",
-        action: "Remove",
-        danger: true,
-      }))
-    )
-      return;
-    await app.try(call("project_remove", { project: project.path }));
-    app.go("overview");
-    await app.refresh();
-  }
 </script>
 
 <div class="page stack">
@@ -71,7 +56,7 @@
   {#if !project.exists}
     <div class="panel empty">
       <p>The folder no longer exists.</p>
-      <button class="danger" onclick={remove}>Remove from list</button>
+      <button class="danger" onclick={() => app.removeProject(project)}>Remove from vibedeck</button>
     </div>
   {:else}
     <div class="tabs" role="tablist">
@@ -91,7 +76,7 @@
     {:else if app.tab === "notes"}<NotesTab project={project.path} />
     {:else if app.tab === "secrets"}<SecretsTab project={project.path} />
     {:else if app.tab === "disk"}<DiskTab project={project.path} />
-    {:else}<SetupTab {project} onremove={remove} />{/if}
+    {:else}<SetupTab {project} />{/if}
   {/if}
 </div>
 

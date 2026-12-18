@@ -187,6 +187,21 @@ main(async () => {
   );
   await log("existing project imported and migration started");
 
+  const legacy = (await call("overview")).find((p) => p.name === "legacy").path;
+  await click("Overview");
+  await click("Remove legacy from vibedeck");
+  await has("These are still running and will be stopped");
+  await click("Remove");
+  await until("project removed", async () => !(await call("overview")).some((p) => p.path === legacy));
+  await has("legacy was removed");
+  await until("its agent stopped", async () => !Object.keys((await call("activity")).running).length);
+  const sessions = async () => (await call("runs", { project: "", kind: "agent" })).filter((r) => r.project === legacy);
+  if ((await sessions()).length) throw new Error("sessions of the removed project are still listed");
+  // Works only if the folder is still there.
+  await call("project_add", { paths: [legacy] });
+  if (!(await sessions()).length) throw new Error("sessions are not back");
+  await log("project removed and added again");
+
   await call("run_resume", { id: agent.id });
   await call("selftest", { action: "close", text: "" });
   await has("Stop everything and quit?");
