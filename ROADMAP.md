@@ -41,4 +41,4 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 
 ## M3: Release
 
-- [x] R12: Debian package and README (commits: 93fb949)
+- [x] R12: Debian package and README (commits: 93fb949, a7c854c)
