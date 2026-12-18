@@ -3,6 +3,13 @@
 One window for all projects you build with coding agents. It runs on Linux, works offline and has no
 server and no telemetry.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="Overview with a card for each project: roadmap progress, running agents, last commit, git state and build">
+</picture>
+
+## Features
+
 - **Overview:** every project with its git state, roadmap, last build, test coverage and running agents
 - **Agents:** any agent command line tool on your system, in embedded terminals. Hand over images,
   mockups and sketches. Resume, repeat or save sessions as presets
@@ -17,8 +24,22 @@ server and no telemetry.
 - **Disk usage:** what takes up space, and safe cleaning of build artifacts
 - **Private notes:** Markdown files in `.notes/`, ignored by git
 
+## Screenshots
+
+All data in the screenshots is made up.
+
+| | |
+| --- | --- |
+| **Agents** in embedded terminals<br><img src="docs/images/agents-light.png" alt="List of agent sessions above a terminal with a running agent"> | **Roadmap** linked to commits<br><img src="docs/images/roadmap-light.png" alt="Milestone timeline, commits per week and roadmap items"> |
+| **Tests** and coverage<br><img src="docs/images/tests-light.png" alt="Coverage over time and the files with the most uncovered lines"> | **Releases** and deployments<br><img src="docs/images/releases-light.png" alt="Deploy targets and the form for the next release"> |
+| **Instructions** for agents<br><img src="docs/images/instructions-light.png" alt="List of rules for agents and the content of AGENTS.md"> | **Disk usage** and cleaning<br><img src="docs/images/disk-light.png" alt="Disk usage of each project, split into source, git, build artifacts and dependencies"> |
+
 ## Install
 
+There are no ready-made packages yet, so build it yourself:
+
+    git clone https://github.com/nicop111/vibedeck.git
+    cd vibedeck
     just setup
     just release
     just install-deb

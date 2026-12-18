@@ -9,6 +9,10 @@ license = "MIT"
 [versioning]
 scheme = "semver"
 
+[github]
+enabled = true
+visibility = "public"
+
 [progress]
 method = "both"
 path = "docs/progress"
