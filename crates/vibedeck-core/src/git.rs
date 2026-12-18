@@ -136,6 +136,39 @@ pub fn log(dir: &Path, limit: usize) -> Result<Vec<Commit>> {
         .collect())
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FileChange {
+    pub path: String,
+    /// Lines, or `None` for a binary file.
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Details {
+    /// The message without its first paragraph.
+    pub body: String,
+    /// For a merge, the changes it brought into the branch. A renamed file is listed as removed and added.
+    pub files: Vec<FileChange>,
+}
+
+/// The message and the changed files of a commit.
+pub fn details(dir: &Path, rev: &str) -> Result<Details> {
+    let hash = resolve(dir, rev)?;
+    let body = git(dir, &["show", "-s", "--no-show-signature", "--format=%b", &hash])?.trim().to_string();
+    let args = ["--format=", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--diff-merges=first-parent"];
+    let out = git(dir, &[&["show", "--no-show-signature"], &args[..], &[&hash]].concat())?;
+    let files = out
+        .split('\0')
+        .filter_map(|r| {
+            let mut f = r.trim_start_matches('\n').splitn(3, '\t');
+            let (added, removed) = (f.next()?.parse().ok(), f.next()?.parse().ok());
+            Some(FileChange { path: f.next()?.into(), added, removed })
+        })
+        .collect();
+    Ok(Details { body, files })
+}
+
 /// Full hash of a commit-ish. Refuses anything that looks like an option.
 pub fn resolve(dir: &Path, rev: &str) -> Result<String> {
     if rev.is_empty() || rev.starts_with('-') {

@@ -7,6 +7,11 @@ export interface Commit {
   author: string;
   subject: string;
 }
+export interface CommitDetails {
+  body: string;
+  /** Lines are null for binary files. */
+  files: { path: string; added: number | null; removed: number | null }[];
+}
 export interface GitStatus {
   branch: string;
   changed: number;

@@ -84,6 +84,12 @@ async function tour(scheme) {
   await tab("Progress");
   await page.locator("figure img").first().waitFor();
   await shot("progress");
+  await page.getByRole("button", { name: "Git history" }).click();
+  await page.getByRole("button", { name: /Draw wind direction/ }).click();
+  await page.getByText("3 files changed").waitFor();
+  await shot("history");
+  await page.getByRole("button", { name: "Forecast chart with wind direction" }).click();
+  await page.locator("figure img").first().waitFor();
   await page.getByRole("button", { name: "Add entry" }).click();
   await page.getByLabel("Title").fill("Forecast chart");
   await page.getByRole("checkbox", { name: /R4/ }).check();

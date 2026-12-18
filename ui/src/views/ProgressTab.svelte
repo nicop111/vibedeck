@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { IMAGES, call, pickFiles, type Entry, type Roadmap } from "../lib/api";
   import { day, plural } from "../lib/format";
+  import History from "../lib/History.svelte";
   import Icon from "../lib/Icon.svelte";
   import Img from "../lib/Img.svelte";
   import { render } from "../lib/markdown";
@@ -18,6 +20,7 @@
     null,
   );
   let shown = $state(20);
+  let history = $state(false);
 
   $effect(() => {
     void app.version;
@@ -57,6 +60,13 @@
       app.version++;
     }
   }
+  /** Switch to the entries and scroll to this one. */
+  async function show(e: Entry) {
+    history = false;
+    shown = Math.max(shown, (entries ?? []).indexOf(e) + 1);
+    await tick();
+    document.getElementById(`entry-${e.dir}`)?.scrollIntoView({ block: "center" });
+  }
   function key(e: KeyboardEvent) {
     if (view === null) return;
     if (e.key === "ArrowRight") view = Math.min(images.length - 1, view + 1);
@@ -67,78 +77,90 @@
 <svelte:window onkeydown={key} />
 
 <div class="row">
+  <div class="switch" role="group" aria-label="View">
+    <button class="plain small" aria-pressed={!history} onclick={() => (history = false)}>Entries</button>
+    <button class="plain small" aria-pressed={history} onclick={() => (history = true)}>Git history</button>
+  </div>
   <p class="muted grow">
-    {marked.length === 1
-      ? "Mark a second image to compare them."
-      : entries
-        ? `${plural(entries.length, "entry", "entries")}, ${plural(images.length, "image")}`
-        : ""}
+    {history
+      ? ""
+      : marked.length === 1
+        ? "Mark a second image to compare them."
+        : entries
+          ? `${plural(entries.length, "entry", "entries")}, ${plural(images.length, "image")}`
+          : ""}
   </p>
-  {#if marked.length}<button onclick={() => (marked = [])}>Clear marks</button>{/if}
-  <button disabled={marked.length !== 2} onclick={() => (comparing = true)}>Compare marked</button>
+  {#if !history}
+    {#if marked.length}<button onclick={() => (marked = [])}>Clear marks</button>{/if}
+    <button disabled={marked.length !== 2} onclick={() => (comparing = true)}>Compare marked</button>
+  {/if}
   <button class="primary" onclick={() => (draft = { title: "", text: "", items: [], commits: [], images: [] })}>
     <Icon name="plus" />Add entry
   </button>
 </div>
 
-{#if entries && !entries.length}
-  <div class="panel empty">
-    <h2>No progress documented yet</h2>
-    <p>
-      Agents add entries with <code>vibedeck progress add</code>. Folders with existing screenshots can be added in
-      Setup.
-    </p>
-  </div>
-{/if}
+{#if history}
+  <History {project} {map} entries={entries ?? []} onentry={show} />
+{:else}
+  {#if entries && !entries.length}
+    <div class="panel empty">
+      <h2>No progress documented yet</h2>
+      <p>
+        Agents add entries with <code>vibedeck progress add</code>. Folders with existing screenshots can be added in
+        Setup.
+      </p>
+    </div>
+  {/if}
 
-<ol>
-  {#each (entries ?? []).slice(0, shown) as e (e.dir)}
-    <li>
-      <time class="muted small-text">{e.date ? day(e.date) : ""}</time>
-      <div class="stack tight">
-        <div class="row wrap">
-          <h3>{e.title}</h3>
-          {#each e.items as id (id)}<button
-              class="chip plainchip"
-              use:tip={items.find((i) => i.id === id)?.title ?? "Not in the roadmap any more"}
-              onclick={() => (app.tab = "roadmap")}
-            >
-              {id}
-            </button>{/each}{#each e.commits as h (h)}<code class="muted" use:tip={commit(h)?.subject ?? "Commit"}>
-              {h}
-            </code>{/each}
-        </div>
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {#if e.text}<div class="md">{@html render(e.text)}</div>{/if}
-        {#if e.images.length}
-          <div class="shots">
-            {#each e.images as p (p)}
-              <figure class="panel" class:marked={marked.includes(p)}>
-                <button
-                  class="pic"
-                  aria-label="Show {p}"
-                  onclick={() => (view = images.findIndex((i) => i.path === p))}
-                >
-                  <Img {project} path={p} alt={p.split("/").pop()} />
-                </button>
-                <figcaption class="row small-text">
-                  <span class="grow ellipsis">{p.split("/").pop()}</span><label class="check">
-                    <input
-                      type="checkbox"
-                      aria-label="Mark {p} to compare"
-                      checked={marked.includes(p)}
-                      onchange={() => mark(p)}
-                    />
-                  </label>
-                </figcaption>
-              </figure>{/each}
+  <ol>
+    {#each (entries ?? []).slice(0, shown) as e (e.dir)}
+      <li id="entry-{e.dir}">
+        <time class="muted small-text">{e.date ? day(e.date) : ""}</time>
+        <div class="stack tight">
+          <div class="row wrap">
+            <h3>{e.title}</h3>
+            {#each e.items as id (id)}<button
+                class="chip plainchip"
+                use:tip={items.find((i) => i.id === id)?.title ?? "Not in the roadmap any more"}
+                onclick={() => (app.tab = "roadmap")}
+              >
+                {id}
+              </button>{/each}{#each e.commits as h (h)}<code class="muted" use:tip={commit(h)?.subject ?? "Commit"}>
+                {h}
+              </code>{/each}
           </div>
-        {/if}
-      </div>
-    </li>
-  {/each}
-</ol>
-{#if (entries?.length ?? 0) > shown}<button onclick={() => (shown += 20)}>Show more</button>{/if}
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {#if e.text}<div class="md">{@html render(e.text)}</div>{/if}
+          {#if e.images.length}
+            <div class="shots">
+              {#each e.images as p (p)}
+                <figure class="panel" class:marked={marked.includes(p)}>
+                  <button
+                    class="pic"
+                    aria-label="Show {p}"
+                    onclick={() => (view = images.findIndex((i) => i.path === p))}
+                  >
+                    <Img {project} path={p} alt={p.split("/").pop()} />
+                  </button>
+                  <figcaption class="row small-text">
+                    <span class="grow ellipsis">{p.split("/").pop()}</span><label class="check">
+                      <input
+                        type="checkbox"
+                        aria-label="Mark {p} to compare"
+                        checked={marked.includes(p)}
+                        onchange={() => mark(p)}
+                      />
+                    </label>
+                  </figcaption>
+                </figure>{/each}
+            </div>
+          {/if}
+        </div>
+      </li>
+    {/each}
+  </ol>
+  {#if (entries?.length ?? 0) > shown}<button onclick={() => (shown += 20)}>Show more</button>{/if}
+{/if}
 
 {#if view !== null && images[view]}
   <Modal
@@ -231,6 +253,19 @@
 {/if}
 
 <style>
+  .switch {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    background: var(--sunken);
+    flex: none;
+  }
+  .switch [aria-pressed="true"] {
+    background: var(--raised) !important;
+    border-color: var(--line);
+  }
   fieldset {
     border: 0;
     margin: 0;

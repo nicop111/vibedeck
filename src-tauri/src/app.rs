@@ -682,6 +682,17 @@ fn progress_add(
     Ok(progress::add(&s.root(&project)?, &new)?)
 }
 
+/// The newest commits of the current branch.
+#[tauri::command(async)]
+fn git_history(s: S, project: String, limit: usize) -> Res<Vec<git::Commit>> {
+    Ok(git::log(&s.root(&project)?, limit)?)
+}
+
+#[tauri::command(async)]
+fn git_commit(s: S, project: String, hash: String) -> Res<git::Details> {
+    Ok(git::details(&s.root(&project)?, &hash)?)
+}
+
 #[tauri::command(async)]
 fn progress_image(s: S, project: String, path: String) -> Res<String> {
     Ok(progress::image(&s.root(&project)?, &path)?)
@@ -917,6 +928,8 @@ pub fn run() {
             progress_list,
             progress_add,
             progress_image,
+            git_history,
+            git_commit,
             note_list,
             note_read,
             note_save,

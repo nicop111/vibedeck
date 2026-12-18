@@ -501,6 +501,17 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
       return roadmap;
     case "progress_list":
       return entries;
+    case "git_history":
+      return c.toSorted((x, y) => y.time - x.time);
+    case "git_commit":
+      return {
+        body: "The arrows are below the curve, so that they do not hide the temperature.\n\n- One arrow every three hours\n- The length shows the speed",
+        files: [
+          { path: "src-tauri/src/wind.rs", added: 88, removed: 0 },
+          { path: "ui/src/Chart.svelte", added: 41, removed: 12 },
+          { path: "docs/images/wind.png", added: null, removed: null },
+        ],
+      };
     case "progress_image": {
       const p = String(a.path);
       return `data:image/svg+xml,${encodeURIComponent(p.includes("dark") ? shot("#101011", "#222224", 1.4) : shot("#e9eaee", "#ffffff", 1.9))}`;

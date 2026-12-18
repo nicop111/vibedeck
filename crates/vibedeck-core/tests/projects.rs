@@ -102,6 +102,28 @@ fn import_keeps_existing_files() {
 }
 
 #[test]
+fn commit_details() {
+    let r = Repo::new();
+    let first = r.write("a.txt", "1\n2\n").commit("first");
+    r.write("a.txt", "1\n3\n4\n").write("b ü\t.txt", "x\n");
+    std::fs::write(r.root.join("c.bin"), [0, 1, 2]).unwrap();
+    r.commit("second\n\nWhy: <b>this</b>\n\n- point");
+    let d = vibedeck_core::git::details(&r.root, "HEAD").unwrap();
+    assert_eq!(d.body, "Why: <b>this</b>\n\n- point");
+    let files: Vec<_> = d.files.iter().map(|f| (f.path.as_str(), f.added, f.removed)).collect();
+    assert_eq!(files, [("a.txt", Some(2), Some(1)), ("b ü\t.txt", Some(1), Some(0)), ("c.bin", None, None)]);
+    // The first commit has no parent, and a merge shows what it brought in.
+    assert_eq!(vibedeck_core::git::details(&r.root, &first).unwrap().files.len(), 1);
+    git(&r.root, &["checkout", "-q", "-b", "side", &first]).unwrap();
+    r.write("side.txt", "x\n").commit("side");
+    git(&r.root, &["checkout", "-q", "-"]).unwrap();
+    git(&r.root, &["merge", "-q", "--no-ff", "-m", "merge", "side"]).unwrap();
+    let merge = vibedeck_core::git::details(&r.root, "HEAD").unwrap();
+    assert_eq!(merge.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["side.txt"]);
+    assert!(vibedeck_core::git::details(&r.root, "--all").is_err());
+}
+
+#[test]
 fn import_refuses_symlinks() {
     let r = Repo::new();
     r.commit("a");
