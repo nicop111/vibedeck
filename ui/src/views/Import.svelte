@@ -25,8 +25,9 @@
   }
   async function add() {
     if ((await app.try(call("project_add", { paths: chosen }))) === undefined) return;
-    app.toast(`${plural(chosen.length, "project")} added. Open "Set up" on a card to add the missing files.`);
     await app.refresh();
+    if (chosen.length === 1) return app.go("project", chosen[0], "setup");
+    app.toast(`${plural(chosen.length, "project")} added. Open "Set up" on a card to add the missing files.`);
     app.go("overview");
   }
 </script>
@@ -34,7 +35,10 @@
 <div class="page stack narrow">
   <div>
     <h1>Import projects</h1>
-    <p class="muted">Finds git repositories in a folder. Adding them to the list changes no files.</p>
+    <p class="muted">
+      Finds git repositories in a folder. Adding them to the list changes no files. In the setup of each project you
+      review the standard files, then an agent can move existing plans into them.
+    </p>
   </div>
   <form
     class="row"

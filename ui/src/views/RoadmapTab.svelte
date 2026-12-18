@@ -50,10 +50,6 @@
     }));
   });
   const peak = $derived(Math.max(1, ...weeks.map((w) => w.n)));
-  async function convert() {
-    const prompt = await app.try(call<string>("roadmap_prompt", { project }));
-    if (prompt) app.starting = { project, prompt, title: "Fill the roadmap" };
-  }
 </script>
 
 {#if map && !map.exists}
@@ -259,7 +255,7 @@
   {:else}
     <div class="row">
       <button onclick={() => (milestone = { title: "", target: "" })}><Icon name="plus" />Milestone</button><button
-        onclick={convert}
+        onclick={() => app.migrate(project)}
       >
         <Icon name="agent" />Fill from existing plans
       </button>

@@ -35,6 +35,10 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
 - 2026-12-18: Agents, builds and shells all run in pseudo terminals, so colours and password prompts work.
 - 2026-12-18: Commit hashes are written to `ROADMAP.md`; the `post-rewrite` hook keeps them valid.
 - 2026-12-18: Closing the app stops running agents after a warning. Sessions are saved and can be resumed.
+- 2026-12-18: Importing finds old plans by file name only (`migrate.rs`). An agent moves their content, because that
+  needs judgement. It deletes old files only after the user agrees.
+- 2026-12-18: Rules per repository are the list under `## Instructions` in AGENTS.md. `instructions.rs` edits single
+  list items and reads the file again each time, because agents may edit it too.
 
 ## Working with vibedeck
 

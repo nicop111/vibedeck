@@ -296,7 +296,7 @@ const prop = (path: string, reason: string, diff: string, exists = false) => ({
 const plan: Plan = {
   config,
   enable_hooks: true,
-  notices: ["PLAN.md exists. After the setup, an agent can turn it into ROADMAP.md (Roadmap tab)."],
+  notices: [],
   proposals: [
     prop(
       "vibedeck.toml",
@@ -501,6 +501,27 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
       const p = String(a.path);
       return `data:image/svg+xml,${encodeURIComponent(p.includes("dark") ? shot("#101011", "#222224", 1.4) : shot("#e9eaee", "#ffffff", 1.9))}`;
     }
+    case "instructions":
+      return {
+        exists: true,
+        text: "# weather-station\n\nLocal weather sensor dashboard with forecasts.\n\n## Instructions\n\n- Ask before adding a dependency.\n\n## Architecture\n\nThe sensor service writes to SQLite, the dashboard only reads from it.\n",
+        rules: [
+          "Ask before adding a dependency.",
+          "Never change the database schema without a migration and a test for it.",
+          "Use metric units in the code. Convert only in the UI, with `units.rs`.",
+        ],
+        claude_unlinked: false,
+        others: [".cursorrules"],
+      };
+    case "migration":
+      return {
+        sources: [
+          { path: ".agent/MEMORY.md", kind: "knowledge", tracked: false },
+          { path: "CLAUDE.md", kind: "knowledge", tracked: true },
+          { path: "docs/PLAN.md", kind: "plan", tracked: true },
+        ],
+        prompt: "Move the plans and knowledge of this project into the standard structure.",
+      };
     case "setup_plan":
       return plan;
     case "config_get":

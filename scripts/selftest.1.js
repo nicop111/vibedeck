@@ -97,10 +97,36 @@ main(async () => {
   await until("note saved", async () => (await call("note_list", { project }))[0]?.preview === "private words");
   await log("note saved");
 
+  await click("Instructions", "[role=tab]");
+  const rule = await until("instruction field", () => document.querySelector('[aria-label="New instruction"]'));
+  rule.value = "Ask before adding a dependency.";
+  rule.dispatchEvent(new Event("input", { bubbles: true }));
+  await click("Add");
+  await until("instruction saved", async () =>
+    (await call("instructions", { project })).text.includes("\n- Ask before adding a dependency.\n"),
+  );
+  await log("instruction saved in AGENTS.md");
+
   await click("Secrets", "[role=tab]");
   await click("Scan entire history");
   await has("Nothing found");
   await log("history scanned");
+
+  await click("Import projects");
+  await fillLabel("Folder", "@WORK@/old");
+  await click("Search");
+  await click("Add 1 project");
+  await has("docs/PLAN.md");
+  await click(/^Write \d+ files$/);
+  await until("migration prompt", () =>
+    document.querySelector("dialog[open] textarea")?.value.includes("`docs/PLAN.md` (plan or roadmap, not in git)"),
+  );
+  await fill("Agent", "fake");
+  await click("Start");
+  await until("migration agent", async () =>
+    (await call("activity")).runs.some((x) => x.project.endsWith("/old/legacy") && x.kind === "agent"),
+  );
+  await log("existing project imported and migration started");
 
   await call("run_resume", { id: agent.id });
   await call("selftest", { action: "close", text: "" });

@@ -1,8 +1,28 @@
-import { call, on, type Activity, type Agent, type Environment, type Project, type Run, type Started } from "./api";
+import {
+  call,
+  on,
+  type Activity,
+  type Agent,
+  type Environment,
+  type Migration,
+  type Project,
+  type Run,
+  type Started,
+} from "./api";
 
 export type Page = "overview" | "agents" | "disk" | "settings" | "new" | "import" | "project";
 export type Tab =
-  "roadmap" | "agents" | "build" | "tests" | "releases" | "progress" | "notes" | "secrets" | "disk" | "setup";
+  | "roadmap"
+  | "agents"
+  | "instructions"
+  | "build"
+  | "tests"
+  | "releases"
+  | "progress"
+  | "notes"
+  | "secrets"
+  | "disk"
+  | "setup";
 export interface TermTab {
   run: Run;
   running: boolean;
@@ -59,6 +79,12 @@ class AppState {
     }
     if (tab) this.tab = tab;
     if (this.dock.max) this.dock.max = false;
+  }
+
+  /** Open the start dialog with the task to move old plans and rules into the standard structure. */
+  async migrate(project: string) {
+    const m = await this.try(call<Migration>("migration", { project }));
+    if (m) this.starting = { project, prompt: m.prompt, title: "Migrate to the vibedeck structure" };
   }
 
   name(path: string) {

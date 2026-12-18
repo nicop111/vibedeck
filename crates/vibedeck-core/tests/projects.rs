@@ -2,7 +2,8 @@ mod common;
 use common::*;
 use std::collections::BTreeMap;
 use vibedeck_core::{
-    agents, config::Config, coverage, disk, git::git, just, notes, progress, release, roadmap, scaffold,
+    agents, config::Config, coverage, disk, git::git, instructions, just, migrate, notes, progress, release, roadmap,
+    scaffold,
 };
 
 fn new_project(parent: &std::path::Path, cfg: Config) -> anyhow::Result<scaffold::Created> {
@@ -80,7 +81,6 @@ fn import_keeps_existing_files() {
     assert_eq!(p.config.recipes["build"], "build-rust");
     assert_eq!(p.config.recipes["setup"], "deps");
     assert!(p.proposals.iter().all(|p| p.path != ".githooks/pre-commit"));
-    assert!(p.notices.iter().any(|n| n.contains("PLAN.md")));
 
     // A file that changed after the review blocks everything.
     let ok = accept(&p);
@@ -343,4 +343,86 @@ fn agents_are_told_to_read_the_rules() {
     assert_eq!(agents::brief(&get("claude"), &r.root, "hi"), "hi");
     assert!(agents::brief(&get("gemini"), &r.root, "hi").starts_with("Read AGENTS.md"));
     assert!(agents::brief(&get("aider"), &r.root, "").ends_with("rules."));
+}
+
+#[test]
+fn migration_finds_existing_plans() {
+    let r = Repo::new();
+    r.write("docs/ROADMAP.md", "x").write("TODO", "x").write("plan-v2.md", "x").write("CLAUDE.md", "# Brief\n");
+    r.write(".cursor/rules/a.mdc", "x").write("Makefile", "all:\n").write("CHANGELOG.md", "x");
+    r.write("ROADMAP.md", "# Plan\n- [ ] no id\n").write(".gitignore", ".agent/\n").write("AGENTS.md", "x");
+    // Not plans.
+    r.write("tests/plan.md", "x").write("src/plan.rs", "x").write("agent", "x").write("README.md", "x").commit("a");
+    r.write(".agent/MEMORY.md", "x");
+    std::os::unix::fs::symlink("/etc/hostname", r.root.join("notes.md")).unwrap();
+    let m = migrate::plan(&r.root);
+    let got: Vec<_> = m.sources.iter().map(|s| (s.path.as_str(), s.kind, s.tracked)).collect();
+    assert_eq!(
+        got,
+        [
+            ("CHANGELOG.md", "log", true),
+            ("CLAUDE.md", "knowledge", true),
+            ("Makefile", "commands", true),
+            ("ROADMAP.md", "plan", true),
+            ("TODO", "plan", true),
+            ("plan-v2.md", "plan", true),
+            (".agent/MEMORY.md", "knowledge", false),
+            (".cursor/rules/a.mdc", "knowledge", true),
+            ("docs/ROADMAP.md", "plan", true),
+        ]
+    );
+    assert!(m.prompt.contains("- `.agent/MEMORY.md` (knowledge for agents, not in git)"));
+    assert!(m.prompt.contains("docs/progress/<original date>") && !m.prompt.contains("{{"));
+
+    // What is already in the standard structure is not offered again.
+    let n = Repo::new();
+    n.write("ROADMAP.md", "## M1: A\n- [ ] R1: B\n").write("CLAUDE.md", "@AGENTS.md\n").write("AGENTS.md", "x");
+    assert!(migrate::find(&n.root).is_empty());
+}
+
+#[test]
+fn instructions_change_only_their_lines() {
+    let r = Repo::new();
+    let get = || instructions::load(&r.root).unwrap().rules;
+    let edit = |a: Option<&str>, b: Option<&str>| instructions::edit(&r.root, a, b);
+    edit(None, Some("First")).unwrap();
+    assert_eq!(get(), ["First"]);
+
+    // A new section goes before the part about vibedeck.
+    let old = "# A\n\ntext\n\n## Working with vibedeck\n\n- **Commands:** x\n";
+    r.write("AGENTS.md", old);
+    edit(None, Some("One\n\n  more")).unwrap();
+    edit(None, Some("- dash")).unwrap();
+    let t = r.read("AGENTS.md");
+    assert!(t.starts_with("# A\n\ntext\n\n## Instructions\n\nRules"), "{t}");
+    assert!(t.ends_with("\n\n- One\n    more\n- - dash\n\n## Working with vibedeck\n\n- **Commands:** x\n"), "{t}");
+    assert_eq!(get(), ["One\n  more", "- dash"]);
+    assert!(edit(None, Some("- dash")).is_err(), "no duplicates");
+    assert!(edit(None, Some(" \n")).is_err());
+    assert!(edit(Some("gone"), Some("x")).is_err());
+    edit(Some("One\n  more"), Some("Two")).unwrap();
+    edit(Some("- dash"), None).unwrap();
+    assert_eq!(get(), ["Two"]);
+
+    // Headings in code blocks, other text and the next section stay.
+    let text = "## Instructions\nintro\n\n- a\n\nbetween\n\n- b\n```\n## Not a heading\n```\n## Next\n- c\n";
+    r.write("AGENTS.md", text);
+    assert_eq!(get(), ["a", "b"]);
+    edit(Some("a"), None).unwrap();
+    edit(None, Some("d")).unwrap();
+    assert_eq!(
+        r.read("AGENTS.md"),
+        "## Instructions\nintro\n\n\nbetween\n\n- b\n- d\n```\n## Not a heading\n```\n## Next\n- c\n"
+    );
+    r.write("AGENTS.md", "## Instructions\n\n## Next\n");
+    edit(None, Some("a")).unwrap();
+    assert_eq!(r.read("AGENTS.md"), "## Instructions\n\n- a\n\n## Next\n");
+
+    let base = r.read("AGENTS.md");
+    instructions::save(&r.root, &base, "new\n").unwrap();
+    assert!(instructions::save(&r.root, &base, "lost").is_err());
+    assert_eq!(r.read("AGENTS.md"), "new\n");
+    std::fs::remove_file(r.root.join("AGENTS.md")).unwrap();
+    std::os::unix::fs::symlink("/etc/hostname", r.root.join("AGENTS.md")).unwrap();
+    assert!(edit(None, Some("x")).is_err(), "never through a symbolic link");
 }

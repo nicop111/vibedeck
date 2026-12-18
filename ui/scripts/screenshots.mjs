@@ -54,6 +54,9 @@ async function tour(scheme) {
   await tab("Build");
   await page.getByText("weather-station_0.3.0").waitFor();
   await shot("build");
+  await tab("Instructions");
+  await page.getByText("Ask before adding a dependency.").first().waitFor();
+  await shot("instructions");
   await tab("Tests");
   await page.getByText("81.7%").waitFor();
   await shot("tests");

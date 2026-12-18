@@ -208,6 +208,17 @@ export interface Proposal {
   diff: string;
   executable: boolean;
 }
+export interface Instructions {
+  exists: boolean;
+  text: string;
+  rules: string[];
+  claude_unlinked: boolean;
+  others: string[];
+}
+export interface Migration {
+  sources: { path: string; kind: "plan" | "knowledge" | "log" | "commands" | "notes"; tracked: boolean }[];
+  prompt: string;
+}
 export interface Plan {
   config: Config;
   proposals: Proposal[];

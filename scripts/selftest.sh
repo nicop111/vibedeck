@@ -7,7 +7,9 @@ cd "$(dirname "$0")/.."
 bin=$PWD/target/debug/vibedeck
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/projects" "$work/data"
+mkdir -p "$work/projects" "$work/data" "$work/old/legacy/docs"
+git init -q "$work/old/legacy"
+echo "- [ ] Old plan" > "$work/old/legacy/docs/PLAN.md"
 
 # A stand-in for an agent: shows its arguments and echoes input. Takes {prompt} and --resume.
 cat > "$work/fake-agent" <<'A'

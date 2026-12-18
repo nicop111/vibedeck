@@ -393,9 +393,6 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
 
     if d.missing(roadmap::FILE) {
         d.add(roadmap::FILE, roadmap_md(&cfg.name), "Roadmap with items linked to commits", false);
-        if let Some(p) = ["PLAN.md", "TODO.md", "docs/PLAN.md"].iter().find(|p| root.join(p).is_file()) {
-            notices.push(format!("{p} exists. After the setup, an agent can turn it into ROADMAP.md (Roadmap tab)."));
-        }
     }
 
     // Hooks.
@@ -719,19 +716,6 @@ fn starter(cfg: &Config, found: &[Found], write: &dyn Fn(&str, &str, bool) -> Re
         write("index.js", "console.log(\"Hello, world!\");\n", false)?;
     }
     Ok(())
-}
-
-/// Prompt for an agent that converts an old plan file.
-pub fn roadmap_prompt(root: &Path) -> String {
-    let source = ["PLAN.md", "TODO.md", "docs/PLAN.md", "CLAUDE.md", "README.md"]
-        .iter()
-        .filter(|p| root.join(p).is_file())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "Fill ROADMAP.md from the existing plans and the git history. Sources: {source}, `git log`.\nUse the format from AGENTS.md: `## M1: Title` milestones (optionally `(target: YYYY-MM-DD)`), items `- [x] R1: Title` with unique ids. Mark what is done, and link the main commits of each item with `vibedeck link R1 <hash>`. Keep item titles short. Leave the source files as they are, and do not commit; I will review the result."
-    )
 }
 
 /// Standard structure check used by the app's setup page.

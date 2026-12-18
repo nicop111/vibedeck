@@ -1,6 +1,6 @@
 //! Import copies of projects with every proposal accepted, then check that a second
 //! import has nothing to do. It writes files: `cargo run --example import -- <copy>…`
-use vibedeck_core::{project, scaffold};
+use vibedeck_core::{migrate, project, scaffold};
 
 fn main() -> anyhow::Result<()> {
     for p in std::env::args().skip(1) {
@@ -15,6 +15,7 @@ fn main() -> anyhow::Result<()> {
         for c in project::checks(root).iter().filter(|c| !c.ok) {
             println!("  MISSING {c:?}");
         }
+        println!("PROMPT\n{}", migrate::plan(root).prompt);
     }
     Ok(())
 }

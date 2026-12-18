@@ -10,8 +10,8 @@ use vibedeck_core::db::{Db, Preset, Run, data_dir};
 use vibedeck_core::roadmap::State as ItemState;
 use vibedeck_core::term::{Event, Start, Terminals};
 use vibedeck_core::{
-    agents, cmd, config::Config, coverage, disk, git, just, notes, progress, project, release, roadmap, scaffold,
-    secrets,
+    agents, cmd, config::Config, coverage, disk, git, instructions, just, migrate, notes, progress, project, release,
+    roadmap, scaffold, secrets,
 };
 
 struct Core {
@@ -611,8 +611,24 @@ fn roadmap_edit(s: S, project: String, edit: Edit) -> Res<roadmap::View> {
 }
 
 #[tauri::command(async)]
-fn roadmap_prompt(s: S, project: String) -> Res<String> {
-    Ok(scaffold::roadmap_prompt(&s.root(&project)?))
+fn instructions(s: S, project: String) -> Res<instructions::Instructions> {
+    Ok(instructions::load(&s.root(&project)?)?)
+}
+
+/// Add, change or remove one rule in AGENTS.md.
+#[tauri::command(async)]
+fn instruction_edit(s: S, project: String, old: Option<String>, new: Option<String>) -> Res<()> {
+    Ok(instructions::edit(&s.root(&project)?, old.as_deref(), new.as_deref())?)
+}
+
+#[tauri::command(async)]
+fn instructions_save(s: S, project: String, base: String, text: String) -> Res<()> {
+    Ok(instructions::save(&s.root(&project)?, &base, &text)?)
+}
+
+#[tauri::command(async)]
+fn migration(s: S, project: String) -> Res<migrate::Migration> {
+    Ok(migrate::plan(&s.root(&project)?))
 }
 
 #[tauri::command(async)]
@@ -859,7 +875,10 @@ pub fn run() {
             secrets_allow,
             roadmap_view,
             roadmap_edit,
-            roadmap_prompt,
+            migration,
+            instructions,
+            instruction_edit,
+            instructions_save,
             progress_list,
             progress_add,
             progress_image,

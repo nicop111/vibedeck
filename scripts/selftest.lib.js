@@ -20,6 +20,11 @@ async function fill(name, value) {
   el.value = value;
   el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
 }
+async function fillLabel(name, value) {
+  const el = await until(`input ${name}`, () => scope().querySelector(`input[aria-label="${name}"]`));
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
 const screen = (text) => until(`terminal ${text}`, () => [...document.querySelectorAll(".xterm-rows")].some((r) => visible(r) && r.innerText.replaceAll("\u00a0", " ").replaceAll("\n", "").includes(text)));
 const type = (id, data) => call("run_write", { id, data });
 const main = (f) => f().then(() => log("DONE")).catch((e) => log(`ERROR ${e}`)).then(() => sleep(200)).then(() => call("quit"));

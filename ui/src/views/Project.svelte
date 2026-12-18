@@ -8,6 +8,7 @@
   import { app, type Tab } from "../lib/state.svelte";
   import BuildTab from "./BuildTab.svelte";
   import DiskTab from "./DiskTab.svelte";
+  import InstructionsTab from "./InstructionsTab.svelte";
   import NotesTab from "./NotesTab.svelte";
   import ProgressTab from "./ProgressTab.svelte";
   import ReleasesTab from "./ReleasesTab.svelte";
@@ -20,6 +21,7 @@
   const tabs: [Tab, IconName, string][] = [
     ["roadmap", "grid", "Roadmap"],
     ["agents", "agent", "Agents"],
+    ["instructions", "edit", "Instructions"],
     ["build", "hammer", "Build"],
     ["tests", "check", "Tests"],
     ["releases", "flag", "Releases"],
@@ -81,6 +83,7 @@
     </div>
     {#if app.tab === "roadmap"}<RoadmapTab project={project.path} />
     {:else if app.tab === "agents"}<SessionList project={project.path} />
+    {:else if app.tab === "instructions"}<InstructionsTab project={project.path} />
     {:else if app.tab === "build"}<BuildTab project={project.path} />
     {:else if app.tab === "tests"}<TestsTab project={project.path} />
     {:else if app.tab === "releases"}<ReleasesTab project={project.path} />
