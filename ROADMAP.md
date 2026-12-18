@@ -32,8 +32,9 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R24: The progress items should be able to combine multiple roadmap items and commits if it makes sense (commits: 7ce8e2c)
 - [x] R25: The progress tab should be able to disply the git history, but keep the current view as standard (commits: 56a2a13)
 - [x] R26: In the roadmap the user can select multiple items and send them to the agent, not only one (commits: 2cf4860, a3c98ff)
-- [ ] R27: Next to "Commits without a roadmap item" have a button link with agent to automatically link them. Dont force it if there is no good fit
+- [~] R27: Next to "Commits without a roadmap item" have a button link with agent to automatically link them. Dont force it if there is no good fit
 - [ ] R28: Ability to remove projects from vibedeck
+- [ ] R29: Rename "Progress" to "History". Newest entries should be on top in the UI
 
 ## M3: Release
 

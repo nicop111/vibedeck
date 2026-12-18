@@ -83,6 +83,14 @@ main(async () => {
   await until("item deleted", async () => !(await state("R3")));
   await log("roadmap item edited and deleted");
 
+  const { unlinked } = await call("roadmap_view", { project });
+  await click("Link with an agent");
+  await until("link prompt", () =>
+    document.querySelector("dialog[open] textarea")?.value.includes(`- ${unlinked[0].short}: ${unlinked[0].subject}`),
+  );
+  await click("Cancel");
+  await log("commits without an item offered to an agent");
+
   await click("Progress", "[role=tab]");
   await click("Add entry");
   await fill("Title", "Two things");

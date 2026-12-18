@@ -345,7 +345,15 @@
 
   {#if map.unlinked.length && withIds.length}
     <section class="stack tight">
-      <h2>Commits without a roadmap item</h2>
+      <div class="row">
+        <h2 class="grow">Commits without a roadmap item</h2>
+        <button
+          use:tip={"An agent links the commits that clearly belong to an item, and leaves out the others"}
+          onclick={() => app.linkCommits(project)}
+        >
+          <Icon name="agent" />Link with an agent
+        </button>
+      </div>
       <div class="panel list">
         {#each all ? map.unlinked : map.unlinked.slice(0, 8) as c (c.hash)}
           <div class="row">

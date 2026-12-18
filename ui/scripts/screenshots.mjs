@@ -64,6 +64,13 @@ async function tour(scheme) {
   await page.getByLabel("First prompt").waitFor();
   await shot("implement");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("button", { name: "Link with an agent" }).scrollIntoViewIfNeeded();
+  await shot("roadmap-unlinked");
+  await page.getByRole("button", { name: "Link with an agent" }).click();
+  await page.getByLabel("First prompt").waitFor();
+  await shot("link-commits");
+  await page.keyboard.press("Escape");
   await tab("Build");
   await page.getByText("weather-station_0.3.0").waitFor();
   await shot("build");

@@ -609,6 +609,12 @@ fn roadmap_implement(s: S, project: String, ids: Vec<String>) -> Res<String> {
     Ok(roadmap::implement_prompt(&text, &ids)?)
 }
 
+/// The prompt for an agent that links commits to the items they belong to.
+#[tauri::command(async)]
+fn roadmap_link(s: S, project: String) -> Res<String> {
+    Ok(roadmap::link_prompt(&roadmap::view(&s.root(&project)?)?)?)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Edit {
@@ -921,6 +927,7 @@ pub fn run() {
             roadmap_view,
             roadmap_edit,
             roadmap_implement,
+            roadmap_link,
             migration,
             instructions,
             instruction_edit,

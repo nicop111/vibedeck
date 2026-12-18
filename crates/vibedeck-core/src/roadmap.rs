@@ -20,6 +20,7 @@ pub const FILE: &str = "ROADMAP.md";
 /// The rule in AGENTS.md that makes agents keep the roadmap current.
 pub const RULE: &str = include_str!("../../../templates/roadmap-rule.md");
 const IMPLEMENT: &str = include_str!("../../../templates/implement-prompt.md");
+const LINK: &str = include_str!("../../../templates/link-prompt.md");
 
 /// What the section with vibedeck's rules in AGENTS.md was called at first.
 pub const OLD_HEADING: &str = "## Working with vibedeck";
@@ -517,6 +518,18 @@ pub fn view(root: &Path) -> Result<View> {
     let since = cmd::now() - 182 * 86400;
     let activity = log.iter().map(|c| c.time).filter(|t| *t > since).collect();
     Ok(View { exists, milestones: map.milestones, commits, missing, unlinked, activity })
+}
+
+/// The prompt for an agent that links the commits without an item to the items they belong to.
+pub fn link_prompt(view: &View) -> Result<String> {
+    if !view.milestones.iter().flat_map(|m| &m.items).any(|i| i.id.is_some()) {
+        bail!("{FILE} has no items to link commits to");
+    }
+    if view.unlinked.is_empty() {
+        bail!("every commit is linked already");
+    }
+    let list: Vec<_> = view.unlinked.iter().map(|c| format!("- {}: {}", c.short, c.subject)).collect();
+    Ok(LINK.trim_end().replacen("{{commits}}", &list.join("\n"), 1))
 }
 
 #[cfg(test)]

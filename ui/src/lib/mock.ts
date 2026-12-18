@@ -549,6 +549,10 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
         .filter((i) => (a.ids as (string | null)[]).includes(i.id))
         .map((i) => `- ${i.id}: ${i.title}`)
         .join("\n")}`;
+    case "roadmap_link":
+      return `These commits belong to no item of ROADMAP.md yet, newest first. Link those that clearly belong to an item, and leave out the others:\n\n${roadmap.unlinked
+        .map((x) => `- ${x.short}: ${x.subject}`)
+        .join("\n")}`;
     case "secrets_fix":
       return "Remove the findings of the secret scan from the whole git history. Keep every commit as unchanged as possible.";
     case "note_list":

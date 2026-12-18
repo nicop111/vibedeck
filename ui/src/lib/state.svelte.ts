@@ -99,6 +99,12 @@ class AppState {
     if (prompt) this.starting = { project, prompt, title, items: ids };
   }
 
+  /** Open the start dialog with the task to link commits to the roadmap items they belong to. */
+  async linkCommits(project: string) {
+    const prompt = await this.try(call<string>("roadmap_link", { project }));
+    if (prompt) this.starting = { project, prompt, title: "Link commits to the roadmap" };
+  }
+
   /** Open the start dialog with the task to remove findings of the secret scan from the history. */
   async fixSecrets(project: string, findings: Finding[]) {
     const prompt = await this.try(call<string>("secrets_fix", { findings }));

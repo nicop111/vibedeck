@@ -187,6 +187,10 @@ fn roadmap_view_notes_progress_and_version() {
     assert_eq!(v.commits[&a[..7]].subject, "first");
     assert_eq!(v.unlinked.len(), 1);
     assert_eq!(v.unlinked[0].hash, b);
+    let p = roadmap::link_prompt(&v).unwrap();
+    assert!(p.contains(&format!("\n- {}: second\n", v.unlinked[0].short)) && !p.contains(": first\n"), "{p}");
+    assert!(!p.contains("{{"));
+    assert!(roadmap::link_prompt(&roadmap::View { unlinked: vec![], ..v }).is_err());
 
     notes::create(&r.root, "Ideas").unwrap();
     notes::save(&r.root, "Ideas", "# secret plan").unwrap();
