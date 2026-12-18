@@ -226,6 +226,7 @@ export interface Plan {
   notices: string[];
 }
 export interface Finding {
+  id: string;
   kind: "secret" | "email" | "path";
   rule: string;
   place: string;

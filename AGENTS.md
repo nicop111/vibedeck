@@ -33,7 +33,11 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
 
 - 2026-12-18: gitleaks ignores home directory paths by default, so `secrets.rs` and the hook check them.
 - 2026-12-18: Agents, builds and shells all run in pseudo terminals, so colours and password prompts work.
-- 2026-12-18: Commit hashes are written to `ROADMAP.md`; the `post-rewrite` hook keeps them valid.
+- 2026-12-18: Commit hashes are written to `ROADMAP.md`; the `post-rewrite` hook keeps them valid, like all other
+  references to commits in files (`hashes.rs`).
+- 2026-12-18: `rewrite.rs` edits git objects byte by byte instead of using `git filter-repo`, so that unaffected commits
+  keep their hash and references in old versions of files are updated too. An agent decides what to replace with what
+  and names values by id, so it gets masked values only.
 - 2026-12-18: Closing the app stops running agents after a warning. Sessions are saved and can be resumed.
 - 2026-12-18: Importing finds old plans by file name only (`migrate.rs`). An agent moves their content, because that
   needs judgement. It deletes old files only after the user agrees.

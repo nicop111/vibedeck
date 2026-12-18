@@ -7,7 +7,7 @@ use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::cmd;
+use crate::{cmd, hashes::Map};
 
 pub struct Db(Mutex<Connection>);
 
@@ -277,6 +277,33 @@ impl Db {
                 run_row,
             )
             .optional()?)
+    }
+
+    /// Update rewritten commits of a project: pairs of full old and new hashes.
+    pub fn remap(&self, project: &str, pairs: &[(String, String)]) -> Result<()> {
+        let map = Map::new(pairs.iter().map(|(old, new)| (old.clone(), Some(new.clone()))));
+        let mut c = self.c();
+        let t = c.transaction()?;
+        for table in ["runs", "coverage"] {
+            let hashes: Vec<String> = t
+                .prepare(&format!("SELECT DISTINCT commit_hash FROM {table} WHERE project = ?1"))?
+                .query_map([project], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            // All at once, because a new hash could start like an old one.
+            let mut rows = vec![];
+            for h in hashes {
+                // The word tells that a hash of digits is one.
+                let Some(new) = map.replace(format!("commit {h}").as_bytes()).0 else { continue };
+                let new = String::from_utf8_lossy(&new["commit ".len()..]).into_owned();
+                let mut s = t.prepare(&format!("SELECT rowid FROM {table} WHERE project = ?1 AND commit_hash = ?2"))?;
+                let ids = s.query_map([project, &h], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+                rows.extend(ids.into_iter().map(|id| (id, new.clone())));
+            }
+            for (id, new) in rows {
+                t.execute(&format!("UPDATE {table} SET commit_hash = ?2 WHERE rowid = ?1"), params![id, new])?;
+            }
+        }
+        Ok(t.commit()?)
     }
 
     pub fn setting(&self, key: &str) -> Option<String> {

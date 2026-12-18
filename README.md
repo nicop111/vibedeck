@@ -20,7 +20,8 @@ server and no telemetry.
 - **Tests:** results, coverage over time and the lines that no test reaches
 - **Releases:** version tags, release notes, signing, GitHub releases and deploy targets
 - **Roadmap and progress:** milestones linked to commits, and a gallery of screenshots
-- **Secrets:** git hooks and a scan of the whole history for secrets, email addresses and home paths
+- **Secrets:** git hooks and a scan of the whole history for secrets, email addresses and home paths.
+  An agent can remove findings from all commits, which stay otherwise unchanged
 - **Disk usage:** what takes up space, and safe cleaning of build artifacts
 - **Private notes:** Markdown files in `.notes/`, ignored by git
 

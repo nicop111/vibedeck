@@ -23,6 +23,7 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R15: Formatting and documentation rules for every agent (commits: 93fb949)
 - [x] R16: Migration of existing plans and rules by an agent on import (commits: b11672d)
 - [x] R17: Manage the agent instructions of a repository (commits: b11672d)
+- [x] R18: Remove findings of the secret scan from the history with an agent
 
 ## M3: Release
 

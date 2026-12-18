@@ -3,7 +3,7 @@
 //! File contents go through gitleaks. Commit messages, author fields and tags are not covered by
 //! it, so they are checked here. Full secrets stay in memory; only masked forms are returned.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::Stdio;
@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{cmd, config::Config, git};
@@ -30,8 +30,10 @@ static HOME_PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:/home/|/Use
 const HARMLESS_USERS: [&str; 11] =
     ["user", "username", "you", "me", "runner", "ubuntu", "node", "vscode", "example", "shared", "linuxbrew"];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Finding {
+    /// The same for every finding of this value. Names it without showing it.
+    pub id: String,
     /// `secret`, `email` or `path`
     pub kind: String,
     pub rule: String,
@@ -141,6 +143,7 @@ impl Collector {
             return;
         }
         f.value = mask(value);
+        f.id = fingerprint(&["value", value]);
         f.count = 1;
         let key = (f.kind.clone(), f.place.clone(), f.file.clone(), value.to_string());
         self.found.entry(key).and_modify(|e| e.count += 1).or_insert(f);
@@ -149,6 +152,7 @@ impl Collector {
 
 fn finding(kind: &str, rule: &str, place: &str, commit: &str, date: &str, fp: String) -> Finding {
     Finding {
+        id: String::new(),
         kind: kind.into(),
         rule: rule.into(),
         place: place.into(),
@@ -164,23 +168,42 @@ fn finding(kind: &str, rule: &str, place: &str, commit: &str, date: &str, fp: St
 
 /// Scan every commit on every branch and tag.
 pub fn scan_history(root: &Path) -> Result<Report> {
+    scan(root, &ALL)
+}
+
+/// Like `scan_history`, without remote branches: they keep the old history until the next push.
+pub fn scan_local(root: &Path) -> Result<Report> {
+    scan(root, &LOCAL)
+}
+
+/// Revisions to scan, as arguments of `git log`.
+const ALL: [&str; 1] = ["--all"];
+const LOCAL: [&str; 2] = ["--exclude=refs/remotes/*", "--all"];
+
+fn scan(root: &Path, revs: &[&str]) -> Result<Report> {
     let start = std::time::Instant::now();
-    if !git::is_repo(root) {
-        bail!("not a git repository");
-    }
-    let mut c = Collector { allow: Config::load_or_default(root).secrets.allow, found: BTreeMap::new() };
-    let commits: usize = git::git(root, &["rev-list", "--all", "--count"])?.trim().parse().unwrap_or(0);
-    if commits > 0 {
-        for v in gitleaks(root, &["git", "--log-opts=--all"], None)? {
-            add_leak(&mut c, &v);
-        }
-        scan_paths(root, &mut c)?;
-        scan_metadata(root, &mut c)?;
-    }
+    let (c, commits) = collect(root, revs)?;
     let mut findings: Vec<_> = c.found.into_values().collect();
     let rank = |f: &Finding| ["secret", "email", "path"].iter().position(|k| *k == f.kind);
     findings.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| b.date.cmp(&a.date)));
     Ok(Report { findings, commits, seconds: start.elapsed().as_secs_f64() })
+}
+
+fn collect(root: &Path, revs: &[&str]) -> Result<(Collector, usize)> {
+    if !git::is_repo(root) {
+        bail!("not a git repository");
+    }
+    let mut c = Collector { allow: Config::load_or_default(root).secrets.allow, found: BTreeMap::new() };
+    let count = git::git(root, &[&["rev-list", "--count"], revs].concat())?;
+    let commits: usize = count.trim().parse().unwrap_or(0);
+    if commits > 0 {
+        for v in gitleaks(root, &["git", &format!("--log-opts={}", revs.join(" "))], None)? {
+            add_leak(&mut c, &v);
+        }
+        scan_paths(root, revs, &mut c)?;
+        scan_metadata(root, revs, &mut c)?;
+    }
+    Ok((c, commits))
 }
 
 fn add_leak(c: &mut Collector, v: &Value) {
@@ -201,9 +224,10 @@ fn add_leak(c: &mut Collector, v: &Value) {
 }
 
 /// Home directory paths in added lines. gitleaks ignores these by default.
-fn scan_paths(root: &Path, c: &mut Collector) -> Result<()> {
+fn scan_paths(root: &Path, revs: &[&str], c: &mut Collector) -> Result<()> {
     let mut p = git::command(root);
-    p.args(["log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x01%H %cs"]);
+    p.arg("log").args(revs);
+    p.args(["-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x01%H %cs"]);
     p.args(["-G(/home/|/Users/)[A-Za-z0-9._-]+/"]);
     let mut child = p.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let mut r = BufReader::new(child.stdout.take().expect("piped"));
@@ -244,8 +268,11 @@ fn scan_paths(root: &Path, c: &mut Collector) -> Result<()> {
 }
 
 /// Author and committer emails, commit messages and annotated tags.
-fn scan_metadata(root: &Path, c: &mut Collector) -> Result<()> {
-    let log = git::git(root, &["log", "--all", "--no-show-signature", "--format=%H%x1f%cs%x1f%ae%x1f%ce%x1f%B%x1e"])?;
+fn scan_metadata(root: &Path, revs: &[&str], c: &mut Collector) -> Result<()> {
+    let log = git::git(
+        root,
+        &[&["log"], revs, &["--no-show-signature", "--format=%H%x1f%cs%x1f%ae%x1f%ce%x1f%B%x1e"]].concat(),
+    )?;
     let tags = git::git(
         root,
         &[
@@ -290,6 +317,157 @@ fn scan_metadata(root: &Path, c: &mut Collector) -> Result<()> {
         c.add(secret, finding(kind, rule, place, id, date, fingerprint(&[place, secret])));
     }
     Ok(())
+}
+
+/// Where a value can be in the history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Place {
+    File,
+    Message,
+    Author,
+    Tag,
+}
+
+/// Puts other text in place of found values, which nobody outside this module gets to see.
+pub struct Replacer {
+    rules: Vec<Rule>,
+    /// Finds the values that were reported in a place.
+    find: HashMap<Place, regex::bytes::Regex>,
+}
+
+struct Rule {
+    value: Vec<u8>,
+    text: Vec<u8>,
+    email: bool,
+    used: bool,
+}
+
+impl Replacer {
+    /// Scan the local history and look up the values by id. A value is replaced only in the kind of
+    /// place where it was found, so findings marked as harmless elsewhere stay.
+    pub fn new(root: &Path, replace: &[(String, String)]) -> Result<Self> {
+        if replace.is_empty() {
+            bail!("nothing to replace");
+        }
+        let (c, _) = collect(root, &LOCAL)?;
+        let mut rules: Vec<Rule> = vec![];
+        let mut values: HashMap<Place, Vec<String>> = HashMap::new();
+        for (n, (id, text)) in replace.iter().enumerate() {
+            // These would damage the author field.
+            if text.contains(['\n', '\r', '\0', '<', '>']) {
+                bail!("the replacement for {id} must be one line without < and >");
+            }
+            if replace[..n].iter().any(|(other, _)| other == id) {
+                bail!("{id} is given twice");
+            }
+            let mut places = BTreeSet::new();
+            for ((kind, place, _, value), _) in c.found.iter().filter(|(_, f)| f.id == *id) {
+                if places.is_empty() {
+                    let email = kind == "email";
+                    rules.push(Rule { value: value.clone().into(), text: text.clone().into(), email, used: false });
+                }
+                if places.insert(place) {
+                    let place = match place.as_str() {
+                        "message" => Place::Message,
+                        "author" => Place::Author,
+                        "tag" => Place::Tag,
+                        _ => Place::File,
+                    };
+                    values.entry(place).or_default().push(value.clone());
+                }
+            }
+            if places.is_empty() {
+                bail!("the scan of the local history finds nothing with the id {id}");
+            }
+        }
+        let mut find = HashMap::new();
+        for (place, mut v) in values {
+            // The longest first, because one value can be part of another.
+            v.sort_by_key(|v| std::cmp::Reverse(v.len()));
+            let any = v.iter().map(|v| regex::escape(v)).collect::<Vec<_>>().join("|");
+            find.insert(place, regex::bytes::RegexBuilder::new(&any).size_limit(1 << 28).build()?);
+        }
+        Ok(Self { rules, find })
+    }
+
+    /// Positions of values, with the index of their rule.
+    fn hits<'a>(&'a self, data: &'a [u8], place: Place) -> impl Iterator<Item = (std::ops::Range<usize>, usize)> + 'a {
+        self.find.get(&place).into_iter().flat_map(|re| re.find_iter(data)).filter_map(|m| {
+            let i = self.rules.iter().position(|r| r.value == m.as_bytes())?;
+            // Not the end or start of a longer address, which belongs to somebody else.
+            let part = |b: &u8| b.is_ascii_alphanumeric() || b"._%+-".contains(b);
+            let before = data[..m.start()].last().is_some_and(part);
+            let after = match &data[m.end()..] {
+                [b'.', b, ..] => b.is_ascii_alphanumeric(),
+                [b, ..] => b.is_ascii_alphanumeric() || *b == b'-',
+                [] => false,
+            };
+            (!self.rules[i].email || !(before || after)).then_some((m.range(), i))
+        })
+    }
+
+    /// Whether a value is in the data.
+    pub fn finds(&self, data: &[u8], place: Place) -> bool {
+        self.hits(data, place).next().is_some()
+    }
+
+    /// The data with all values replaced, or nothing if it has none.
+    pub fn apply(&mut self, data: &[u8], place: Place) -> Option<Vec<u8>> {
+        let hits: Vec<_> = self.hits(data, place).collect();
+        let (mut out, mut end) = (Vec::with_capacity(data.len()), 0);
+        for (range, i) in &hits {
+            out.extend_from_slice(&data[end..range.start]);
+            out.extend_from_slice(&self.rules[*i].text);
+            self.rules[*i].used = true;
+            end = range.end;
+        }
+        out.extend_from_slice(&data[end..]);
+        (out != data).then_some(out)
+    }
+
+    /// Masked values that were never replaced.
+    pub fn unused(&self) -> Vec<String> {
+        self.rules.iter().filter(|r| !r.used).map(|r| mask(&String::from_utf8_lossy(&r.value))).collect()
+    }
+}
+
+const FIX_PROMPT: &str = include_str!("../../../templates/fix-secrets-prompt.md");
+/// Longer prompts do not fit into the arguments of a program.
+const MAX_VALUES: usize = 100;
+const MAX_PLACES: usize = 5;
+
+/// The prompt for an agent that removes the findings from the history. Contains masked values only.
+pub fn fix_prompt(findings: &[Finding]) -> String {
+    // File names are untrusted and must not look like a part of the prompt.
+    let clean = |s: &str| s.replace(|c: char| c.is_control() || c == '`', "?").chars().take(200).collect::<String>();
+    let mut values: Vec<(&str, Vec<&Finding>)> = vec![];
+    for f in findings {
+        match values.iter_mut().find(|(id, _)| *id == f.id) {
+            Some((_, v)) => v.push(f),
+            None => values.push((&f.id, vec![f])),
+        }
+    }
+    let mut list = String::new();
+    for (id, v) in values.iter().take(MAX_VALUES) {
+        list.push_str(&format!("- `{}`: `{}` ({})\n", clean(id), clean(&v[0].value), clean(&v[0].rule)));
+        for f in v.iter().take(MAX_PLACES) {
+            let place = match f.place.as_str() {
+                "file" => format!("`{}`, line {}", clean(&f.file), f.line),
+                "message" => "commit message".into(),
+                "author" => "author or committer field".into(),
+                _ => "tag".into(),
+            };
+            let times = if f.count > 1 { format!(", {} times", f.count) } else { String::new() };
+            list.push_str(&format!("  - {place}, in `{}`{times}\n", clean(&f.commit)));
+        }
+        if v.len() > MAX_PLACES {
+            list.push_str(&format!("  - and {} more places\n", v.len() - MAX_PLACES));
+        }
+    }
+    if values.len() > MAX_VALUES {
+        list.push_str(&format!("- and {} more values, see `vibedeck scan --local`\n", values.len() - MAX_VALUES));
+    }
+    FIX_PROMPT.trim_end().replacen("{{findings}}", list.trim_end(), 1)
 }
 
 /// Mark a finding as a checked false positive.

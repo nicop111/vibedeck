@@ -313,7 +313,7 @@ const plan: Plan = {
     prop("ROADMAP.md", "Roadmap with items linked to commits", "@@ -0,0 +1 @@\n+# recipe-box - roadmap"),
   ],
 };
-const finding = { file: "", line: 0, commit: "aaaa12f", date: iso(-200), count: 1, fingerprint: "x" };
+const finding = { id: "vd-1", file: "", line: 0, commit: "aaaa12f", date: iso(-200), count: 1, fingerprint: "x" };
 const report: Report = {
   commits: 194,
   seconds: 1.8,
@@ -528,6 +528,8 @@ export function handle(cmd: string, a: Record<string, unknown>): unknown {
       return null;
     case "secrets_scan":
       return report;
+    case "secrets_fix":
+      return "Remove the findings of the secret scan from the whole git history. Keep every commit as unchanged as possible.";
     case "note_list":
       return notes;
     case "note_read":

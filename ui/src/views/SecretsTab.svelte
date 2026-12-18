@@ -63,7 +63,16 @@
       <p>{plural(report.commits, "commit")} checked in {report.seconds.toFixed(1)} seconds.</p>
     </div>
   {:else}
-    <p><strong>{plural(report.findings.length, "finding")}</strong> in {plural(report.commits, "commit")}.</p>
+    <div class="panel pad row">
+      <div class="grow">
+        <strong>{plural(report.findings.length, "finding")}</strong> in {plural(report.commits, "commit")}.
+        <div class="muted small-text">
+          An agent can remove them from the whole history. It is given masked values only, and asks before it pushes.
+          Mark false positives as harmless first.
+        </div>
+      </div>
+      <button onclick={() => app.fixSecrets(project, report!.findings)}><Icon name="agent" />Fix with an agent</button>
+    </div>
     {#each groups as [kind, title, hint] (kind)}
       {@const list = report.findings.filter((f) => f.kind === kind)}
       {#if list.length}
@@ -105,13 +114,16 @@
       <div class="stack tight steps">
         <p>
           Removing it in a new commit is not enough, because old commits keep it. Rewriting history changes all later
-          commit hashes, and every copy of the repository has to be cloned again. vibedeck does not do this for you.
+          commit hashes, and every copy of the repository has to be cloned again.
         </p>
         <p>
-          1. Make a backup copy of the repository.<br />2. Replace file contents and messages with
-          <code>git filter-repo --replace-text</code>
-          and <code>--replace-message</code>, author fields with <code>--mailmap</code>.<br />3. Force-push, and ask the
-          hosting service to delete cached copies.
+          <strong>Fix with an agent</strong> does this with <code>vibedeck rewrite</code>. It saves a backup, changes
+          only what contains a finding, and updates every reference to a commit. You can also run it yourself: the ids
+          are in the output of <code>vibedeck scan</code>.
+        </p>
+        <p>
+          Afterwards, force-push and ask the hosting service to delete cached copies. The backup still contains the
+          values, so delete it when everything works.
         </p>
       </div>
     </details>

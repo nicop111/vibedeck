@@ -4,6 +4,7 @@ import {
   type Activity,
   type Agent,
   type Environment,
+  type Finding,
   type Migration,
   type Project,
   type Run,
@@ -85,6 +86,12 @@ class AppState {
   async migrate(project: string) {
     const m = await this.try(call<Migration>("migration", { project }));
     if (m) this.starting = { project, prompt: m.prompt, title: "Migrate to the vibedeck structure" };
+  }
+
+  /** Open the start dialog with the task to remove findings of the secret scan from the history. */
+  async fixSecrets(project: string, findings: Finding[]) {
+    const prompt = await this.try(call<string>("secrets_fix", { findings }));
+    if (prompt) this.starting = { project, prompt, title: "Remove secrets from the history" };
   }
 
   name(path: string) {

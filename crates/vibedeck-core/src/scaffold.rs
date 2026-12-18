@@ -403,7 +403,7 @@ pub fn plan(root: &Path, wanted: Option<Config>) -> Result<Plan> {
             if d.missing(&p) {
                 let why = match name {
                     "format-staged" => "Formats the code before each commit",
-                    "post-rewrite" => "Updates commit hashes in ROADMAP.md after an amend or rebase",
+                    "post-rewrite" => "Updates references to commits after an amend or rebase",
                     "commit-msg" => "Checks commit messages for secrets, emails and personal paths",
                     _ => "Checks commits for secrets, emails and personal paths",
                 };

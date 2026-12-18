@@ -578,6 +578,12 @@ fn secrets_allow(s: S, project: String, fingerprint: String) -> Res<()> {
     Ok(secrets::allow(&s.root(&project)?, &fingerprint)?)
 }
 
+/// The prompt for an agent that removes the findings from the history.
+#[tauri::command]
+fn secrets_fix(findings: Vec<secrets::Finding>) -> String {
+    secrets::fix_prompt(&findings)
+}
+
 // ── Roadmap, progress, notes ─────────────────────────────────────────────────
 
 #[tauri::command(async)]
@@ -873,6 +879,7 @@ pub fn run() {
             config_save,
             secrets_scan,
             secrets_allow,
+            secrets_fix,
             roadmap_view,
             roadmap_edit,
             migration,

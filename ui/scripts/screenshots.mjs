@@ -85,6 +85,10 @@ async function tour(scheme) {
   await page.getByRole("button", { name: "Scan entire history" }).click();
   await page.getByText("3 findings").waitFor();
   await shot("secrets");
+  await page.getByRole("button", { name: "Fix with an agent" }).click();
+  await page.getByLabel("First prompt").waitFor();
+  await shot("fix-secrets");
+  await page.keyboard.press("Escape");
   await tab("Disk");
   await page.getByText("ui/node_modules").waitFor();
   await shot("project-disk");

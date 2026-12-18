@@ -104,6 +104,12 @@ fn database() {
     db.save_preset(&pre).unwrap();
     assert_eq!(db.presets().unwrap().len(), 1);
     db.delete_preset(pre.id).unwrap();
+    let full = |s: &str| s.repeat(40 / s.len());
+    db.add_coverage(&p, &db::Point { time: 1, commit: full("12345")[..7].into(), covered: 1, total: 2 }).unwrap();
+    db.remap("/other", &[(full("12345"), full("c"))]).unwrap();
+    assert_eq!(db.coverage(&p, 9).unwrap()[0].commit, "1234512");
+    db.remap(&p, &[(full("12345"), full("c"))]).unwrap();
+    assert_eq!(db.coverage(&p, 9).unwrap()[0].commit, "ccccccc");
     db.remove_project(&p).unwrap();
     assert!(!db.has_project(&p));
 }

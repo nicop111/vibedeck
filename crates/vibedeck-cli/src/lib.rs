@@ -3,10 +3,10 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use vibedeck_core::roadmap::{self, Roadmap, State};
-use vibedeck_core::{git, progress, project, secrets};
+use vibedeck_core::{db, git, hashes, progress, project, rewrite, secrets};
 
 #[derive(Parser)]
 #[command(name = "vibedeck", version, about = "Manage agent-driven projects. Without a command, the app opens.")]
@@ -34,12 +34,31 @@ enum Command {
         #[arg(long)]
         assign_ids: bool,
     },
-    /// Update rewritten commit hashes in the roadmap (used by the post-rewrite hook)
+    /// Update references to rewritten commits in all files, from lines with old and new hashes (used by the
+    /// post-rewrite hook)
     Remap,
     /// Scan the whole git history for secrets, email addresses and home directory paths
     Scan {
         #[arg(long)]
         json: bool,
+        /// Leave out remote branches, which change only with a push
+        #[arg(long)]
+        local: bool,
+    },
+    /// Replace values that the scan found in every commit of all local branches and tags
+    ///
+    /// Commits change only where they have to. References to rewritten commits are updated in files,
+    /// messages, tags and notes. Without --apply this is a preview.
+    Rewrite {
+        /// Id of a value from `vibedeck scan`, and the text to put there
+        #[arg(long = "replace", value_name = "ID=TEXT", required = true)]
+        replace: Vec<String>,
+        /// Do not update references to rewritten commits
+        #[arg(long)]
+        keep_references: bool,
+        /// Save a backup and change the history
+        #[arg(long)]
+        apply: bool,
     },
     /// Check that the project follows the standard structure
     Check,
@@ -81,6 +100,48 @@ pub fn main() -> i32 {
             let _ = e.print();
             e.exit_code()
         }
+    }
+}
+
+/// Update references to rewritten commits in the files of the project and in the app's own data.
+fn update_references(root: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
+    let files = hashes::update_files(root, pairs)?;
+    let dir = db::data_dir();
+    if !pairs.is_empty() && dir.join("vibedeck.db").is_file() {
+        db::Db::open(&dir)?.remap(&root.to_string_lossy(), pairs)?;
+    }
+    Ok(files)
+}
+
+fn print_rewrite(s: &rewrite::Summary, apply: bool) {
+    let list = |title: &str, items: &mut dyn Iterator<Item = &String>| {
+        let items: Vec<_> = items.collect();
+        if !items.is_empty() {
+            println!("{title}:");
+            items.iter().for_each(|i| println!("  {i}"));
+        }
+    };
+    println!(
+        "{} of {} commits get a new hash, {} of them because their own content changes.",
+        s.changed, s.commits, s.edited
+    );
+    list("Values replaced in", &mut s.files.iter());
+    list("References to commits updated in", &mut s.reference_files.iter());
+    list("Branches and tags that move", &mut s.refs.iter());
+    list("NOT updated, these files refer to a later commit in some versions", &mut s.pending.iter());
+    list("NOT changed, these binary files contain a value", &mut s.binary.iter());
+    list("NOT found, so not replaced", &mut s.unused.iter());
+    if s.signatures > 0 {
+        println!("{} signatures are dropped, because they do not fit the new content.", s.signatures);
+    }
+    match (&s.backup, &s.map) {
+        (Some(backup), Some(map)) => {
+            println!("The history was rewritten. Nothing was pushed.");
+            println!("Backup with the old history, including the values: {}", backup.display());
+            println!("Old and new hashes: {}", map.display());
+        }
+        _ if apply => println!("Nothing had to be changed."),
+        _ => println!("This was a preview. Run it again with --apply to change the history."),
     }
 }
 
@@ -134,22 +195,39 @@ fn run(command: Command) -> Result<i32> {
                     Some((f.next()?.into(), f.next()?.into()))
                 })
                 .collect();
-            if root.join(roadmap::FILE).is_file() {
-                roadmap::update(&root, |t| Ok(roadmap::remap(t, &pairs)))?;
-            }
+            update_references(&root, &pairs)?;
         }
-        Command::Scan { json } => {
-            let r = secrets::scan_history(&root)?;
+        Command::Scan { json, local } => {
+            let r = if local { secrets::scan_local(&root) } else { secrets::scan_history(&root) }?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&r)?);
             } else {
                 for f in &r.findings {
                     let place = if f.file.is_empty() { f.place.clone() } else { format!("{}:{}", f.file, f.line) };
-                    println!("{:<6} {:<28} {}  {place}  {} ({}x)", f.kind, f.rule, f.commit, f.value, f.count);
+                    println!(
+                        "{}  {:<6} {:<28} {}  {place}  {} ({}x)",
+                        f.id, f.kind, f.rule, f.commit, f.value, f.count
+                    );
                 }
                 println!("{} findings in {} commits", r.findings.len(), r.commits);
             }
             return Ok(i32::from(!r.findings.is_empty()));
+        }
+        Command::Rewrite { replace, keep_references, apply } => {
+            let replace = replace
+                .iter()
+                .map(|r| r.split_once('=').map(|(id, text)| (id.into(), text.into())))
+                .collect::<Option<Vec<_>>>()
+                .context("--replace needs the form ID=TEXT")?;
+            let s = rewrite::run(&root, &rewrite::Options { replace, references: !keep_references, apply })?;
+            print_rewrite(&s, apply);
+            if s.backup.is_some() && !keep_references {
+                // Files outside of git's history, and references that were not known in time.
+                for f in update_references(&root, &s.pairs)? {
+                    println!("Updated references in {f}. This change is not committed.");
+                }
+            }
+            return Ok(i32::from(!s.unused.is_empty() || !s.binary.is_empty()));
         }
         Command::Check => {
             let checks = project::checks(&root);

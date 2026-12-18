@@ -111,6 +111,10 @@ main(async () => {
   await click("Scan entire history");
   await has("Nothing found");
   await log("history scanned");
+  const finding = { id: "vd-1", kind: "secret", rule: "r", place: "file", value: "a…b", file: "x.txt", line: 1, commit: "abc1234", date: "", count: 1, fingerprint: "f" };
+  const fix = await call("secrets_fix", { findings: [finding] });
+  if (!fix.includes("`vd-1`: `a…b`") || !fix.includes("`x.txt`, line 1")) throw new Error(`wrong prompt: ${fix}`);
+  await log("prompt for fixing findings");
 
   await click("Import projects");
   await fillLabel("Folder", "@WORK@/old");
