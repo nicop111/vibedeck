@@ -27,7 +27,7 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R19: Tell every agent to keep the roadmap current and to add requests to it (commits: 2cf4860)
 - [x] R20: Let agents implement selected roadmap items, and show which agent works on what (commits: 2cf4860)
 - [x] R21: Keep projects independent of vibedeck: all rules for agents are in the repository (commits: 2cf4860)
-- [~] R22: Tell every agent to commit often and to update commit references after every rewrite
+- [x] R22: Tell every agent to commit often and to update commit references after every rewrite (commits: 79090f8)
 
 ## M3: Release
 
