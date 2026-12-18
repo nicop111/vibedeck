@@ -9,7 +9,7 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R3: Roadmap parser with commit links that survive rebases (commits: 24ba6d2)
 - [x] R4: Terminals, agent sessions and presets (commits: 24ba6d2)
 - [x] R5: Disk usage and safe cleaning (commits: 24ba6d2)
-- [~] R30: Fix the history test that fails when a short hash has only digits
+- [x] R30: Fix the history test that fails when a short hash has only digits (commits: 6c120c5)
 
 ## M2: Desktop app
 
