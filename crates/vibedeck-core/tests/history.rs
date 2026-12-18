@@ -99,14 +99,15 @@ fn rewriting_changes_only_what_it_must() {
     git(&r.root, &["add", "-A"]).unwrap();
     g(&["commit", "-q", "--cleanup=verbatim", "-m", &body, "--date=2020-02-03T04:05:06+0545"]);
     let third = r.head();
-    g(&["tag", "-a", "v1", "-m", &format!("Tag of {}", &third[..8])]);
-    g(&["notes", "add", "-m", &format!("about {}", &leak[..7]), &leak]);
+    // The word is needed, because a short hash can have only digits.
+    g(&["tag", "-a", "v1", "-m", &format!("Tag of commit {}", &third[..8])]);
+    g(&["notes", "add", "-m", &format!("about commit {}", &leak[..7]), &leak]);
     g(&["checkout", "-q", "-b", "side", &leak]);
     g(&["-c", &format!("user.email={mail}"), "commit", "-q", "--allow-empty", "-m", "empty"]);
     g(&["checkout", "-q", "main"]);
     g(&["merge", "-q", "--no-ff", "-m", "merge", "side"]);
     g(&["update-ref", "refs/remotes/origin/main", "main"]);
-    r.write("untracked.md", &format!("see {}", &leak[..10]));
+    r.write("untracked.md", &format!("see commit {}", &leak[..10]));
     let (old_head, dates) = (r.head(), g(&["log", "main", "--format=%ad %cd %an"]));
 
     let replace = replacements(&r.root);
@@ -127,15 +128,15 @@ fn rewriting_changes_only_what_it_must() {
     assert_eq!(r.read("ROADMAP.md"), map);
     let raw = git(&r.root, &["cat-file", "commit", &new(&third)]).unwrap();
     assert!(raw.ends_with(&body.replace(&leak, &new(&leak)).replace(&mail, "user@example.com")), "{raw:?}");
-    assert!(g(&["cat-file", "tag", "v1"]).ends_with(&format!("Tag of {}", &new(&third)[..8])));
-    assert_eq!(g(&["notes", "show", &new(&leak)]), format!("about {}", &new(&leak)[..7]));
+    assert!(g(&["cat-file", "tag", "v1"]).ends_with(&format!("Tag of commit {}", &new(&third)[..8])));
+    assert_eq!(g(&["notes", "show", &new(&leak)]), format!("about commit {}", &new(&leak)[..7]));
     assert_eq!(g(&["status", "--porcelain"]), "?? untracked.md");
     g(&["fsck", "--strict"]);
     assert!(secrets::scan_local(&r.root).unwrap().findings.is_empty());
     assert!(!secrets::scan_history(&r.root).unwrap().findings.is_empty(), "the remote branch is not touched");
 
     assert_eq!(hashes::update_files(&r.root, &s.pairs).unwrap(), ["untracked.md"]);
-    assert_eq!(r.read("untracked.md"), format!("see {}", &new(&leak)[..10]));
+    assert_eq!(r.read("untracked.md"), format!("see commit {}", &new(&leak)[..10]));
     let heads = g(&["bundle", "list-heads", &s.backup.unwrap().to_string_lossy()]);
     assert!(heads.contains(&format!("{old_head} refs/heads/main")), "{heads}");
 }
