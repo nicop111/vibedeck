@@ -37,7 +37,7 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R28: Ability to remove projects from vibedeck (commits: f99a354)
 - [x] R29: Rename "Progress" to "History". Newest entries should be on top in the UI (commits: 7106335)
 - [x] R31: Store and show the time of history entries, and sort by it (commits: 15f1af7)
-- [~] R32: Rename progress to history everywhere: folder, settings, command and rules
+- [x] R32: Rename progress to history everywhere: folder, settings, command and rules (commits: 66ba4f0)
 
 ## M3: Release
 
