@@ -1,5 +1,6 @@
 # Migration and agent instructions
 
+Date: 2026-12-18 21:15
 Roadmap: R17
 Commit: b11672d
 

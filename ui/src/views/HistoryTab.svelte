@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { IMAGES, call, pickFiles, type Entry, type Roadmap } from "../lib/api";
-  import { day, plural } from "../lib/format";
+  import { day, plural, timeOfDay } from "../lib/format";
   import GitHistory from "../lib/GitHistory.svelte";
   import Icon from "../lib/Icon.svelte";
   import Img from "../lib/Img.svelte";
@@ -115,7 +115,9 @@
   <ol>
     {#each (entries ?? []).slice(0, shown) as e (e.dir)}
       <li id="entry-{e.dir}">
-        <time class="muted small-text">{e.date ? day(e.date) : ""}</time>
+        <time class="muted small-text">
+          {#if e.date}{day(e.date.slice(0, 10))}<br />{timeOfDay(e.date)}{/if}
+        </time>
         <div class="stack tight">
           <div class="row wrap">
             <h3>{e.title}</h3>

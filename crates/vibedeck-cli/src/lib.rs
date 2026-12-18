@@ -302,7 +302,7 @@ fn run(command: Command) -> Result<i32> {
         }
         Command::Progress { command: ProgressCommand::List } => {
             for e in progress::list(&root) {
-                println!("{}  {}  ({} images)", e.date, e.title, e.images.len());
+                println!("{:<16}  {}  ({} images)", e.date, e.title, e.images.len());
             }
         }
     }

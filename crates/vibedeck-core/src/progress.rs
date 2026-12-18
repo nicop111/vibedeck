@@ -13,10 +13,13 @@ use crate::{
     roadmap::{self, Roadmap},
 };
 
+/// The local time in the `Date:` line. Sorts as text, also next to a day without a time.
+const TIME: &str = "%Y-%m-%d %H:%M";
 const IMAGES: [&str; 7] = ["png", "jpg", "jpeg", "webp", "gif", "svg", "avif"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Entry {
+    /// `2027-01-31 14:05`, or only the day if the time is not known.
     pub date: String,
     pub title: String,
     pub text: String,
@@ -102,6 +105,8 @@ fn parse(root: &Path, dir: &Path, name: &str, md: &str) -> Entry {
     for line in md.lines() {
         if let Some(t) = line.strip_prefix("# ") {
             e.title = t.trim().into();
+        } else if let Some(t) = line.strip_prefix("Date: ").and_then(time) {
+            e.date = t;
         } else if let Some(v) = line.strip_prefix("Roadmap: ") {
             add_new(&mut e.items, words(v));
         } else if let Some(v) = line.strip_prefix("Commit: ").or_else(|| line.strip_prefix("Commits: ")) {
@@ -112,6 +117,11 @@ fn parse(root: &Path, dir: &Path, name: &str, md: &str) -> Entry {
     }
     e.text = body.join("\n").trim().into();
     e
+}
+
+/// A valid time with leading zeros, so that it sorts as text.
+fn time(text: &str) -> Option<String> {
+    Some(jiff::civil::DateTime::strptime(TIME, text.trim()).ok()?.strftime(TIME).to_string())
 }
 
 /// The parts of a list like `R1, R2`.
@@ -201,7 +211,8 @@ pub fn add(root: &Path, new: &New) -> Result<String> {
         commits.extend(git::short(root, "HEAD"));
     }
     let cfg = Config::load_or_default(root);
-    let base = format!("{}/{}-{slug}", cfg.progress.path.trim_end_matches('/'), cmd::today());
+    let now = jiff::ZonedDateTime::now().strftime(TIME).to_string();
+    let base = format!("{}/{}-{slug}", cfg.progress.path.trim_end_matches('/'), &now[..10]);
     let dir_rel = (1..)
         .map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") })
         .find(|d| !root.join(d).exists())
@@ -209,7 +220,7 @@ pub fn add(root: &Path, new: &New) -> Result<String> {
     let dir = cmd::inside(root, &dir_rel)?;
     std::fs::create_dir_all(&dir)?;
 
-    let mut md = format!("# {title}\n\n");
+    let mut md = format!("# {title}\n\nDate: {now}\n");
     if !items.is_empty() {
         md.push_str(&format!("Roadmap: {}\n", items.join(", ")));
     }

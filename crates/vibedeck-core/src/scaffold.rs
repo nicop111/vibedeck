@@ -228,7 +228,7 @@ fn agents_section(cfg: &Config) -> String {
     section.replace(
         "{{progress}}",
         &format!(
-            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`).\n  Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`\n  (`--item R1 --item R2`, linked commits are added).\n  Keep personal data out of screenshots.",
+            "- **Document progress:** when an item is done, add an entry to `{}/` {what}:\n  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Date: 2027-01-31 14:05` (local time),\n  `Roadmap: R1` and `Commit: abc1234`, and the text.\n  Images go into the same folder (`vibedeck progress add \"Title\" --item R1 --text \"…\"{image}`).\n  Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`\n  (`--item R1 --item R2`, linked commits are added).\n  Keep personal data out of screenshots.",
             cfg.progress.path
         ),
     )

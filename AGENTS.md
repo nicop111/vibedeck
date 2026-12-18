@@ -59,6 +59,8 @@ App data (project list, sessions, presets, build logs) is in `~/.local/share/vib
   hidden, so that importing it again brings them back.
 - 2026-12-18: The app calls the progress entries "History". The folder `docs/progress/`, the `[progress]` settings and
   `vibedeck progress` keep their name, because existing projects and their rules for agents use them.
+- 2026-12-18: The time of a progress entry is its `Date:` line, because the folder name only has the day. Entries
+  without the line still work and come after the timed ones of their day.
 
 ## Working on this project
 
@@ -88,8 +90,8 @@ not installed, do the same by hand.
   `post-rewrite` hook updates the files after an amend or rebase if vibedeck is installed. Check the messages
   yourself. To remove findings of `vibedeck scan` from all commits, use `vibedeck rewrite`, which updates everything.
 - **Document progress:** when an item is done, add an entry to `docs/progress/` with a short text and screenshots of the visible result:
-  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Roadmap: R1` and `Commit: abc1234`, the text and
-  the images from the same folder (`vibedeck progress add "Title" --item R1 --text "…" --image shot.png`).
+  `<YYYY-MM-DD>-<short-title>/entry.md` with a `# Title`, the lines `Date: 2027-01-31 14:05` (local time),
+  `Roadmap: R1` and `Commit: abc1234`, the text and the images from the same folder (`vibedeck progress add "Title" --item R1 --text "…" --image shot.png`).
   Items that only make sense together share one entry, with `Roadmap: R1, R2` and `Commit: abc1234, def5678`
   (`--item R1 --item R2`, linked commits are added).
   Keep personal data out of screenshots.

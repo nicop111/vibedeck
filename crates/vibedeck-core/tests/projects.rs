@@ -226,9 +226,10 @@ fn roadmap_view_notes_progress_and_version() {
         progress::add(&r.root, &n).map(|dir| r.read(&format!("{dir}/entry.md")))
     };
     let (a, b) = (&a[..7], &b[..7]);
-    let both = format!("# Both\n\nRoadmap: R1, R2\nCommit: {a}, {b}\n");
-    assert_eq!(add(&["R1", "R2", "R1"], &["HEAD", a]).unwrap(), both);
-    assert_eq!(add(&["R2"], &[]).unwrap(), format!("# Both\n\nRoadmap: R2\nCommit: {b}\n"));
+    let both = add(&["R1", "R2", "R1"], &["HEAD", a]).unwrap();
+    assert!(both.starts_with("# Both\n\nDate: 2"), "{both}");
+    assert!(both.ends_with(&format!("\nRoadmap: R1, R2\nCommit: {a}, {b}\n")), "{both}");
+    assert!(add(&["R2"], &[]).unwrap().ends_with(&format!("\nRoadmap: R2\nCommit: {b}\n")));
     let two = progress::list(&r.root).into_iter().find(|e| e.items.len() == 2).unwrap();
     assert_eq!((two.items.join(" "), two.commits.join(" ")), ("R1 R2".into(), format!("{a} {b}")));
     assert!(add(&["R9"], &[]).is_err() && add(&[], &["nope"]).is_err());
@@ -251,6 +252,28 @@ fn roadmap_view_notes_progress_and_version() {
 
     git(&r.root, &["add", "-f", ".notes/Ideas.md"]).unwrap();
     assert!(notes::save(&r.root, "Ideas", "y").is_err(), "tracked notes are not private");
+}
+
+#[test]
+fn progress_is_sorted_by_time() {
+    let r = Repo::new();
+    for (dir, date) in [
+        ("2027-01-31-a", "Date: 2027-01-31 14:05\n"),
+        ("2027-01-31-b", "Date: 2027-01-31 9:30\n"),
+        ("2027-01-31-c", ""),
+        ("2027-01-31-d", "Date: soon\n"),
+        ("2027-02-01-e", ""),
+    ] {
+        r.write(&format!("docs/progress/{dir}/entry.md"), &format!("# T\n\n{date}\ntext\n"));
+    }
+    let l = progress::list(&r.root);
+    let got: Vec<_> = l.iter().map(|e| (e.dir.rsplit('-').next().unwrap(), e.date.as_str())).collect();
+    let day = "2027-01-31";
+    assert_eq!(
+        got,
+        [("e", "2027-02-01"), ("a", "2027-01-31 14:05"), ("b", "2027-01-31 09:30"), ("d", day), ("c", day)]
+    );
+    assert_eq!((l[1].text.as_str(), l[3].text.as_str()), ("text", "Date: soon\n\ntext"));
 }
 
 #[test]
@@ -420,6 +443,7 @@ fn old_rules_are_updated() {
     // Projects that have some of the rules get those that were added later.
     let before = new.replace("`Roadmap: R1, R2`", "both");
     assert_eq!(update(&before).as_ref(), Some(&new), "the rule for progress entries changed");
+    assert_eq!(update(&new.replace("`Date: 2027-01-31 14:05` (local time),", "")).as_ref(), Some(&new));
     for rule in ["Commit often", "Rewriting history"] {
         let start = new.find(&format!("- **{rule}:**")).unwrap();
         let end = start + new[start..].find("\n- **").unwrap() + 1;

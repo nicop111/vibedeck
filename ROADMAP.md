@@ -36,6 +36,7 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 - [x] R27: Next to "Commits without a roadmap item" have a button link with agent to automatically link them. Dont force it if there is no good fit (commits: d0219b4)
 - [x] R28: Ability to remove projects from vibedeck (commits: f99a354)
 - [x] R29: Rename "Progress" to "History". Newest entries should be on top in the UI (commits: 7106335)
+- [~] R31: Store and show the time of history entries, and sort by it
 
 ## M3: Release
 

@@ -34,6 +34,9 @@ export function duration(s: number): string {
 export const dateTime = (s: number) =>
   new Date(s * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 export const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" });
+/** The time of a date like `2027-01-31 14:05`. Empty if it has none. */
+export const timeOfDay = (date: string) =>
+  date.length > 10 ? new Date(date.replace(" ", "T")).toLocaleTimeString(undefined, { timeStyle: "short" }) : "";
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const words = (s: string) =>
   s

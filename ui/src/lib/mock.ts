@@ -225,7 +225,7 @@ const shot = (a: string, b: string, n: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600"><rect width="960" height="600" fill="${a}"/><rect x="40" y="40" width="250" height="520" rx="16" fill="${b}"/><rect x="320" y="40" width="600" height="330" rx="16" fill="${b}"/><polyline fill="none" stroke="#257de0" stroke-width="6" points="${Array.from({ length: 12 }, (_, i) => `${350 + i * 49},${210 + Math.sin(i / n) * 90}`).join(" ")}"/><rect x="320" y="400" width="285" height="160" rx="16" fill="${b}"/><rect x="635" y="400" width="285" height="160" rx="16" fill="${b}"/></svg>`;
 const entries: Entry[] = [
   {
-    date: iso(0),
+    date: `${iso(0)} 14:05`,
     title: "Forecast chart with wind direction",
     text: "The forecast is fetched every hour. The chart shows **wind arrows** below the temperature curve.",
     items: ["R4", "R5"],
@@ -234,7 +234,7 @@ const entries: Entry[] = [
     dir: "a",
   },
   {
-    date: iso(-20),
+    date: `${iso(-20)} 09:30`,
     title: "Temperature curve",
     text: "Hover shows the exact value.",
     items: ["R3"],

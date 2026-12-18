@@ -275,6 +275,7 @@ export interface Roadmap {
   activity: number[];
 }
 export interface Entry {
+  /** `2027-01-31 14:05`, or only the day if the time is not known. */
   date: string;
   title: string;
   text: string;

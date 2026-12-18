@@ -30,7 +30,7 @@ pub const OLD_HEADING: &str = "## Working with vibedeck";
 pub fn has_rule(agents: &str) -> bool {
     ["vibedeck start", "- **Commit often:**", "- **Rewriting history:**"].iter().all(|m| agents.contains(m))
         // Only projects that document their progress have this rule.
-        && (!agents.contains("- **Document progress:**") || agents.contains("`Roadmap: R1, R2`"))
+        && (!agents.contains("- **Document progress:**") || ["`Date: ", "`Roadmap: R1, R2`"].iter().all(|m| agents.contains(m)))
         && !agents.contains(OLD_HEADING)
 }
 
