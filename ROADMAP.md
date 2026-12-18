@@ -4,21 +4,24 @@ Items: `- [ ]` open, `- [~]` in progress, `- [x]` done. Link commits with `vibed
 
 ## M1: Core library and command line
 
-- [~] R1: Project config, scan and standard structure
-- [~] R2: Secret, email and path scan of the whole history, shared git hooks
-- [~] R3: Roadmap parser with commit links that survive rebases
-- [~] R4: Terminals, agent sessions and presets
-- [~] R5: Disk usage and safe cleaning
+- [x] R1: Project config, scan and standard structure (commits: 24ba6d2)
+- [x] R2: Secret, email and path scan of the whole history, shared git hooks (commits: 24ba6d2)
+- [x] R3: Roadmap parser with commit links that survive rebases (commits: 24ba6d2)
+- [x] R4: Terminals, agent sessions and presets (commits: 24ba6d2)
+- [x] R5: Disk usage and safe cleaning (commits: 24ba6d2)
 
 ## M2: Desktop app
 
-- [ ] R6: Overview of all projects and running agents
-- [ ] R7: Agents in embedded terminals, with images and sketches as input
-- [ ] R8: Build buttons, logs, releases and signing
-- [ ] R9: New project and import with review of every file
-- [ ] R10: Roadmap, progress gallery and private notes
-- [ ] R11: Secrets and disk views
+- [x] R6: Overview of all projects and running agents (commits: 93fb949)
+- [x] R7: Agents in embedded terminals, with images and sketches as input (commits: 93fb949)
+- [x] R8: Build buttons, logs, releases and signing (commits: 93fb949)
+- [x] R9: New project and import with review of every file (commits: 93fb949)
+- [x] R10: Roadmap, progress gallery and private notes (commits: 93fb949)
+- [x] R11: Secrets and disk views (commits: 93fb949)
+- [x] R13: Test results and coverage (commits: 93fb949)
+- [x] R14: Deploy targets and release management (commits: 93fb949)
+- [x] R15: Formatting and documentation rules for every agent (commits: 93fb949)
 
 ## M3: Release
 
-- [ ] R12: Debian package and README
+- [x] R12: Debian package and README (commits: 93fb949)
